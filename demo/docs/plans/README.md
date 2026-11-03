@@ -76,7 +76,7 @@ Validation:
 ### 01 存储与网络
 
 - [x] 01.1 内存状态与快照存储
-- [ ] 01.2 可分区的内存 RPC
+- [x] 01.2 可分区的内存 RPC
 - [ ] 01.3 取消与节点实例隔离
 
 ### 02 Raft
@@ -132,3 +132,4 @@ Validation:
 | 00.2 | `pnpm install --frozen-lockfile`、`pnpm build`、`pnpm test:browser --run --browser.headless`、`pnpm test --run --browser.headless`；修改的 TS/TSX 用 Oxlint，TS/TSX/JSON 用 Oxfmt 检查 | 通过；两个入口均实际执行 2 个测试，含导航及 Query 根布局；Node 20.19.2 / pnpm 12.16.1；Vite 提示未来 native config loader 不支持既有 `__dirname`，当前构建测试通过 |
 | 00.3 | 后端 `go test ./...`、`go vet ./...`；前端 `pnpm build` 与 DTO 文件 Oxlint/Oxfmt 检查；Go/TS 契约字段、类型、枚举核对；真实进程 PORT/healthz/SIGTERM 冒烟；文档相对链接与 `git diff --cached --check` | 通过；覆盖健康检查、PORT 边界、uint64 版本精度及节点 0/null；16 个 DTO、6 组枚举、3 种 SSE payload 一致；Go 1.27.3；业务集群尚未实现，无需运行 |
 | 01.1 | `go test -race ./internal/storage/... ./internal/codec/...`；暂存审查与 `git diff --cached --check` | 通过；覆盖原子成对读取、输入/输出切片隔离、并发读写、存储复用/新建、命令注册及 Gob 编码错误；无课程代码改动 |
+| 01.2 | `go test -race ./internal/transport/...`；暂存审查与 `git diff --cached --check` | 通过；覆盖三类 RPC、嵌套命令/快照复制、返回值隔离、双向断连/恢复、在途响应断链、非法注册/矩阵/编码及并发拓扑切换和计数 |

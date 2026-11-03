@@ -16,3 +16,15 @@
 ```bash
 go test -race ./internal/storage/... ./internal/codec/...
 ```
+
+## 模拟网络
+
+- `transport.New()` 创建固定三个节点的全连通网络。`Register(id, handler)` 返回注册句柄 Endpoint；用 `endpoint.Peer(to)` 获取类型安全的 Raft RPC 发送端。目的节点可在 Peer 创建后注册。
+- 仅分发 RequestVote、AppendEntries、InstallSnapshot；发送参数与返回值均经 Gob 复制。网络锁只保护注册、矩阵和计数，不覆盖处理器执行或编码。
+- `SetLinks` 接收固定 3×3 布尔矩阵，要求对称且对角线为 true；请求发出和响应返回时均检查当前连通性。断链不改变节点角色。
+- `Snapshot` 返回矩阵与 Sent/Succeeded/Failed 计数的值副本。Sent 统计所有 RPC 尝试，编码失败和不可达也计入 Failed；在途调用尚未计入最终结果。不缓存逐次心跳事件。
+- 处理器必须响应 context 的取消，返回后到调用结束前不得并发修改响应。节点生命周期取消和网络关闭在步骤 01.3 补齐。
+
+```bash
+go test -race ./internal/transport/...
+```
