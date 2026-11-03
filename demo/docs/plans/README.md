@@ -2,7 +2,7 @@
 
 依据 [总计划](../implementation-plan.md) 拆分，提交格式参考 [commit-conventions.md](../../../docs/commit-conventions.md)。提交规范用于规定 message 格式；每步提交的授权来自用户本次要求。
 
-本轮只生成子计划，不执行实现、不创建 Git 提交。后续指定某份子计划后，按该计划的步骤顺序执行，**每完成并验收一个步骤，就创建一次本地 Git 提交，再进入下一步**。不自动 push。
+子计划最初仅作为文档创建。用户指定某份子计划后，按该计划的步骤顺序执行，**每完成并验收一个步骤，就创建一次本地 Git 提交，再进入下一步**。不自动 push。
 
 当前共 8 份子计划、31 个步骤。交付范围截止于本地测试、容器验收、CI / Render 配置与部署文档；不执行最终 Render 上线或线上验证，也不以线上结果作为完成条件。
 
@@ -46,7 +46,7 @@ Validation:
 
 标题遵循 `<emoji> <type>(<scope>): <description>`，英文祈使句、小写起始、无句号、不超过 72 个字符。禁止把不相关修改一并提交，禁止用 `git add .` 或 `git add -A` 掩盖提交范围；已有其他暂存修改时保留并隔离处理。没有实际文件变更时不要创建空提交，先检查该步骤是否已经由现有提交完成。
 
-`src/` 课程代码保持不变。当前 `demo/` 与 `docs/commit-conventions.md` 尚未跟踪，步骤 00.1 专门建立基线。后续执行时重新检查实际状态，已经完成的基线不重复提交。
+`src/` 课程代码保持不变。步骤 00.1 已将 `demo/` 与 `docs/commit-conventions.md` 纳入 Git。后续执行时重新检查实际状态，已经完成的基线不重复提交。
 
 ## 固定约束与跨计划接口
 
@@ -71,7 +71,7 @@ Validation:
 
 - [x] 00.1 保存现有工程和计划基线
 - [x] 00.2 统一前端测试入口和工具版本记录
-- [ ] 00.3 建立独立后端与接口契约
+- [x] 00.3 建立独立后端与接口契约
 
 ### 01 存储与网络
 
@@ -130,3 +130,4 @@ Validation:
 |---|---|---|
 | 00.1 | 审查未跟踪文件、相对链接、`git status --short`、暂存清单、`git diff --cached --check` 与 `src/` 隔离 | 通过；保留既有后端 go.mod（尚无代码），模块名在 00.3 修正；构建留至 00.2 |
 | 00.2 | `pnpm install --frozen-lockfile`、`pnpm build`、`pnpm test:browser --run --browser.headless`、`pnpm test --run --browser.headless`；修改的 TS/TSX 用 Oxlint，TS/TSX/JSON 用 Oxfmt 检查 | 通过；两个入口均实际执行 2 个测试，含导航及 Query 根布局；Node 20.19.2 / pnpm 12.16.1；Vite 提示未来 native config loader 不支持既有 `__dirname`，当前构建测试通过 |
+| 00.3 | 后端 `go test ./...`、`go vet ./...`；前端 `pnpm build` 与 DTO 文件 Oxlint/Oxfmt 检查；Go/TS 契约字段、类型、枚举核对；真实进程 PORT/healthz/SIGTERM 冒烟；文档相对链接与 `git diff --cached --check` | 通过；覆盖健康检查、PORT 边界、uint64 版本精度及节点 0/null；16 个 DTO、6 组枚举、3 种 SSE payload 一致；Go 1.27.3；业务集群尚未实现，无需运行 |

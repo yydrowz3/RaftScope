@@ -1,3 +1,3 @@
-module kvserver
+module kvserver-demo
 
 go 1.27.3

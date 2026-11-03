@@ -215,7 +215,7 @@ Render 官方 Go 示例使用 SSE，可采用这一通信方式。[Render Go 示
 - Blueprint 中的管理员密码使用手动填写的 secret，不提供默认值；部署配置按官方字段校验。[Blueprint 配置](https://render.com/docs/blueprint-spec)
 - 接收 SIGTERM 后停止接受新操作、取消演示和订阅，并在 10 秒内退出。
 - stdout 输出结构化日志，记录请求结果、集群控制、演示失败和异常，不记录密码、Cookie 或完整 KV 值。
-- 后续提供 `make dev`、`make test`、`make build`、`make docker`，以及从仓库连接到 Render、配置密码、首次访问和冷启动说明。前端现有命令为 `pnpm dev`、`pnpm build`、`pnpm lint`、`pnpm format`、`pnpm format:check`、`pnpm preview`、`pnpm test` 和 `pnpm test:browser`；CI 使用 `pnpm test --run --browser.headless` 单次执行浏览器测试。独立 browser 配置的 `instances` 当前为空，完善前不将 `pnpm test:browser` 作为验收入口。格式检查只运行检查命令，不自动改写源码。
+- 后续提供 `make dev`、`make test`、`make build`、`make docker`，以及从仓库连接到 Render、配置密码、首次访问和冷启动说明。前端现有命令为 `pnpm dev`、`pnpm build`、`pnpm lint`、`pnpm format`、`pnpm format:check`、`pnpm preview`、`pnpm test` 和 `pnpm test:browser`；CI 使用 `pnpm test --run --browser.headless` 单次执行浏览器测试。00.2 已统一两个测试入口，独立 browser 配置复用 Vite 的插件、别名与 Chromium 实例；基础导航和 Query 根布局测试已通过。格式检查只运行检查命令，不自动改写源码。
 
 ## 5. 实施顺序、测试与验收
 
@@ -227,7 +227,7 @@ Render 官方 Go 示例使用 SSE，可采用这一通信方式。[Render Go 示
 4. **预设演示**：完成四个流程、取消、失败清理和操作互斥。
 5. **部署准备与本地交付**：完成 Docker、Blueprint、CI、部署文档及本地验收，不执行 Render 上线验证。
 
-各阶段以前一阶段的测试通过为进入条件；保留已有未提交文件，不修改课程代码。用户指定执行子计划后，每个步骤验收通过即单独本地提交，标题与正文使用英文，格式参考 [提交规范](../../docs/commit-conventions.md)，具体标题见对应子计划。测试失败或步骤未完成不得标记通过；不自动推送仓库。本轮拆分仅生成文档，不执行实现或提交步骤。
+各阶段以前一阶段的测试通过为进入条件；保留已有未提交文件，不修改课程代码。用户指定执行子计划后，每个步骤验收通过即单独本地提交，标题与正文使用英文，格式参考 [提交规范](../../docs/commit-conventions.md)，具体标题见对应子计划。测试失败或步骤未完成不得标记通过；不自动推送仓库。初次拆分仅生成文档；后续实现与提交以用户指定的子计划为准。
 
 ### 核心与集成测试
 
@@ -244,7 +244,7 @@ Render 官方 Go 示例使用 SSE，可采用这一通信方式。[Render Go 示
 - 匿名用户可以观察，调用 KV 和控制接口返回 `401`；登录、过期、注销和同源校验正常。
 - 状态接口不提交日志；SSE 首次连接、重连、慢客户端和集群重置行为正确。
 - 配额、并发上限、日志容量限制和演示互斥正常生效。
-- 前端组件与交互测试沿用已配置的 Vitest Browser Mode、`@vitest/browser-playwright` 与 vitest-browser-react，在 Chromium 中执行；当前环境已安装 Playwright 和 Chromium，直接使用。仅新环境或浏览器缺失时执行 `pnpm exec playwright install chromium`，Linux CI 可加 `--with-deps`。当前没有业务测试文件。
+- 前端组件与交互测试沿用已配置的 Vitest Browser Mode、`@vitest/browser-playwright` 与 vitest-browser-react，在 Chromium 中执行；当前环境已安装 Playwright 和 Chromium，直接使用。仅新环境或浏览器缺失时执行 `pnpm exec playwright install chromium`，Linux CI 可加 `--with-deps`。00.2 已添加基础导航及 Query 根布局测试，集群业务测试仍待后续实现。
 - 完整前后端流程另用独立 Playwright Test 验证登录、读写、版本冲突、四个演示、访客同步观看、文件路由直接访问和断线重连；实施该测试阶段时添加开发依赖 `@playwright/test` 与测试配置。当前未安装 `@playwright/test`，不能把 Vitest 的 Playwright provider 当作完整 E2E 测试套件。
 - CI 运行后端测试与 race 检查、前端类型检查与构建、Vitest 浏览器测试、完整前后端流程测试、Docker 构建与容器冒烟测试。`pnpm build` 已包含 `tsc -b` 类型检查；业务测试必须实际存在并通过，不能用无测试退出成功替代验收。
 

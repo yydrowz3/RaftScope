@@ -36,7 +36,7 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-访问终端显示的 Vite 开发地址。当前没有 Go 后端启动脚本或 `/api` 代理；联调时再在 Vite 中补充代理配置。
+访问终端显示的 Vite 开发地址。Go 后端可在 `../backend` 使用 `go run ./cmd/demo` 启动，目前仅提供 `/healthz`；当前无 `/api` 开发代理，业务联调在后续步骤接入。
 
 只维护 `pnpm-lock.yaml`，不要混用 npm 或 Yarn 生成其他锁文件。新增依赖使用 `pnpm add`，开发依赖使用 `pnpm add -D`，并提交更新后的 manifest 和锁文件。
 
@@ -86,7 +86,7 @@ src/
 └── lib/utils.ts             # 导出 cn 工具
 ```
 
-后续新增 `features/` 组织集群、KV、日志和时间线业务，`api/` 封装 HTTP 与 SSE，`stores/` 存放 Zustand store，`types/` 定义接口类型。
+`src/types/api.ts` 已对应[接口契约](../docs/api.md)定义 HTTP/SSE DTO，目前不发送业务请求。后续新增 `features/` 组织集群、KV、日志和时间线业务，`api/` 封装 HTTP 与 SSE，`stores/` 存放 Zustand store。
 
 - Vite 和 TypeScript 都已配置 `@/` 指向 `src/`；组件生成规则见 `components.json`。
 - 文件路由插件负责生成路由树，并已启用自动代码分割；新增页面修改 `routes/`，不编辑生成文件。
