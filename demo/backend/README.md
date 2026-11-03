@@ -23,8 +23,30 @@ go test -race ./internal/storage/... ./internal/codec/...
 - 仅分发 RequestVote、AppendEntries、InstallSnapshot；发送参数与返回值均经 Gob 复制。网络锁只保护注册、矩阵和计数，不覆盖处理器执行或编码。
 - `SetLinks` 接收固定 3×3 布尔矩阵，要求对称且对角线为 true；请求发出和响应返回时均检查当前连通性。断链不改变节点角色。
 - `Snapshot` 返回矩阵与 Sent/Succeeded/Failed 计数的值副本。Sent 统计所有 RPC 尝试，编码失败和不可达也计入 Failed；在途调用尚未计入最终结果。不缓存逐次心跳事件。
-- 处理器必须响应 context 的取消，返回后到调用结束前不得并发修改响应。节点生命周期取消和网络关闭在步骤 01.3 补齐。
+- 每次注册生成新的 `Endpoint.InstanceID()`。Peer 绑定源实例，目标实例在每次调用开始、编码之前捕获。后续新调用可发现重启的目标；旧调用、旧源 Peer 和旧注销句柄不能作用于新实例。
+- `Endpoint.Unregister()` 先摘除路由并取消该实例的入站/出站调用，再等待编码、处理器和清理结束。正常停止流程等待它返回后才重启；重复注销安全。`Network.Close()` 取消全部实例并等待所有已接收的调用，支持重复/并发关闭；关闭后注册、拓扑更新和 RPC 拒绝继续工作。
+- 调用上下文保留父期限，并合并源实例、目标实例和网络的取消原因。处理器同步执行，其阻塞点必须监听 context；编码前后也检查取消。取消转发使用可清理的 context 回调，不通过后台 goroutine 包装不可取消处理器。处理器返回后到调用结束前不得并发修改响应。
+- `Unregister/Close` 是外部生命周期操作，不能在本网络 RPC 处理器内等待自身退出。内部不做节点角色切换，也不管理节点存储。
+- `Snapshot.InFlight` 和 `Snapshot.Closed` 用于生命周期观测；关闭/注销等待完成后，相应在途任务已退出。外部 HTTP/SSE DTO 沿用既有契约。
 
 ```bash
 go test -race ./internal/transport/...
+```
+
+## 传输结果与重试
+
+RPC 失败返回 `*transport.CallError`，`errors.Is` 仍能匹配 context 的取消/超时、断链、实例不可用和网络关闭原因：
+
+| Delivery | 网络能证明的事实 | 调用方处理 |
+|---|---|---|
+| `NotDelivered` | 目标处理器未调用，例如请求编码失败、发送前断链或取消 | `IsNotDelivered(err)` 为 true，可在请求总期限内换节点重试 |
+| `OutcomeUnknown` | 处理器已调用，但成功响应未交付，包括处理中取消、断链或实例停止 | 不能据此声称写入未执行，保留结果不确定语义 |
+
+未分类错误不视为可安全重试；处理器返回错误也不能证明操作没有执行。
+传输成功只表示 RPC 响应已交付，不代表 Raft 已提交，更不代表 KV 已应用；这些语义由后续 Raft/RSM/客户端实现。
+
+```bash
+go test -race ./internal/storage/... ./internal/transport/...
+go test -race ./...
+go vet ./...
 ```

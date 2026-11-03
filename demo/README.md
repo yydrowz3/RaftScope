@@ -6,13 +6,14 @@
 
 - 前端已初始化 React / TypeScript / Vite / pnpm 工程，接入文件路由、Query Provider、Tailwind、shadcn / Base UI、React Compiler 和 Vitest 浏览器测试配置。
 - Zustand、TanStack Form 等业务依赖已安装；集群控制台、SSE、登录和 KV 交互尚待实现。
-- 独立 Go 后端已提供配置解析与 `/healthz`；内部接口及 HTTP/SSE DTO 已固定，集群业务、Docker、Render 及完整前后端流程测试尚待实施。
+- 独立 Go 后端已提供配置解析、`/healthz`、内存存储及可分区/可取消的模拟 RPC；内部接口及 HTTP/SSE DTO 已固定，Raft/RSM/KV 集群业务、Docker、Render 及完整前后端流程测试尚待实施。
 - 原课程实现仍保留在仓库的 `src/` 目录。
 
 ## 文档入口
 
 - [完整实施计划](./docs/implementation-plan.md)：项目结构、接口、状态分工、部署和验收要求。
 - [子计划与执行进度](./docs/plans/README.md)：8 份子计划、31 个步骤；每步验收后单独提交，附英文提交标题。
+- [后端开发说明](./backend/README.md)：存储、Gob 注册、网络生命周期与传输结果语义。
 - [接口契约](./docs/api.md)：HTTP 路由、DTO、错误码与 SSE 事件；目前仅健康检查已实现。
 - [前端开发说明](./frontend/README.md)：实际依赖配置、环境要求、pnpm 命令和测试方式。
 

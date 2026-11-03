@@ -80,7 +80,7 @@ func receive[T any](t *testing.T, ch <-chan T) T {
 }
 
 func TestTypedDispatchAndCounters(t *testing.T) {
-	n := New()
+	n := newNetwork(t)
 	source := register(t, n, 0, &handler{})
 	destination := register(t, n, 1, &handler{})
 	register(t, n, 2, &handler{})
@@ -119,7 +119,7 @@ func TestTypedDispatchAndCounters(t *testing.T) {
 }
 
 func TestPayloadIsolation(t *testing.T) {
-	n := New()
+	n := newNetwork(t)
 	source := register(t, n, 0, &handler{})
 	var received core.AppendEntriesArgs
 	var returned core.AppendEntriesReply
@@ -163,7 +163,7 @@ func TestPayloadIsolation(t *testing.T) {
 }
 
 func TestPartitionsBothDirectionsAndRecovery(t *testing.T) {
-	n := New()
+	n := newNetwork(t)
 	a := register(t, n, 0, &handler{})
 	b := register(t, n, 1, &handler{})
 	c := register(t, n, 2, &handler{})
@@ -196,7 +196,7 @@ func TestPartitionsBothDirectionsAndRecovery(t *testing.T) {
 }
 
 func TestPartitionDropsInFlightResponse(t *testing.T) {
-	n := New()
+	n := newNetwork(t)
 	source := register(t, n, 0, &handler{})
 	entered, release := make(chan struct{}), make(chan struct{})
 	var once sync.Once
@@ -222,16 +222,14 @@ func TestPartitionDropsInFlightResponse(t *testing.T) {
 		t.Fatal(err)
 	}
 	unblock()
-	if err := receive(t, result); !errors.Is(err, ErrDisconnected) {
-		t.Fatalf("in-flight response bypassed partition: %v", err)
-	}
+	assertDelivery(t, receive(t, result), ErrDisconnected, OutcomeUnknown)
 	if got := n.Snapshot().Stats; got != (Stats{Sent: 1, Failed: 1}) {
 		t.Fatalf("stats = %+v", got)
 	}
 }
 
 func TestValidationAndUndeliverableRequests(t *testing.T) {
-	n := New()
+	n := newNetwork(t)
 	for _, id := range []core.NodeID{-1, 3} {
 		if _, err := n.Register(id, &handler{}); !errors.Is(err, ErrInvalidNode) {
 			t.Fatalf("Register(%d) = %v", id, err)
@@ -283,7 +281,7 @@ func TestValidationAndUndeliverableRequests(t *testing.T) {
 }
 
 func TestConcurrentCallsAndTopologyChanges(t *testing.T) {
-	n := New()
+	n := newNetwork(t)
 	endpoints := [NodeCount]*Endpoint{}
 	for id := range endpoints {
 		endpoints[id] = register(t, n, core.NodeID(id), &handler{})

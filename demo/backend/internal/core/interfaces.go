@@ -24,7 +24,8 @@ type Storage interface {
 	Sizes() (raftStateBytes, snapshotBytes int)
 }
 
-// Peer addresses one captured node incarnation. Every call must honor ctx all
+// Peer binds its caller incarnation and captures the destination at call start.
+// Neither requests nor responses may cross an instance restart. Honor ctx all
 // the way through dispatch and response delivery. Cancellation must not leave
 // an unbounded goroutine wrapping an uncancellable handler. A cancelled call
 // may already have been delivered; implementations must preserve that fact.
