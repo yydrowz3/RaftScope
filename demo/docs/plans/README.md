@@ -70,7 +70,7 @@ Validation:
 ### 00 工程基线
 
 - [x] 00.1 保存现有工程和计划基线
-- [ ] 00.2 统一前端测试入口和工具版本记录
+- [x] 00.2 统一前端测试入口和工具版本记录
 - [ ] 00.3 建立独立后端与接口契约
 
 ### 01 存储与网络
@@ -129,3 +129,4 @@ Validation:
 | 步骤 | 实际验证命令或操作 | 结果与限制 |
 |---|---|---|
 | 00.1 | 审查未跟踪文件、相对链接、`git status --short`、暂存清单、`git diff --cached --check` 与 `src/` 隔离 | 通过；保留既有后端 go.mod（尚无代码），模块名在 00.3 修正；构建留至 00.2 |
+| 00.2 | `pnpm install --frozen-lockfile`、`pnpm build`、`pnpm test:browser --run --browser.headless`、`pnpm test --run --browser.headless`；修改的 TS/TSX 用 Oxlint，TS/TSX/JSON 用 Oxfmt 检查 | 通过；两个入口均实际执行 2 个测试，含导航及 Query 根布局；Node 20.19.2 / pnpm 12.16.1；Vite 提示未来 native config loader 不支持既有 `__dirname`，当前构建测试通过 |

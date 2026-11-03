@@ -18,15 +18,15 @@ Lab 3/4 Raft 与 KV 可视化演示控制台的前端工程。当前已完成路
 | 图标与字体 | Lucide React、Geist Variable | 图标库已安装，字体已引入 |
 | 样式辅助 | `cn`、class-variance-authority、tw-animate-css | 已用于样式工具与组件配置 |
 | 静态检查与格式 | Oxlint、Oxfmt | 已配置脚本 |
-| 浏览器测试 | Vitest 5、Playwright provider、vitest-browser-react、Chromium | 已配置 Browser Mode，Playwright 与 Chromium 已安装，尚无业务测试 |
+| 浏览器测试 | Vitest 5、Playwright provider、vitest-browser-react、Chromium | 已统一 Chromium Browser Mode，包含基础导航与 Query 根布局测试 |
 
 `@vitest/browser-playwright` 为 Vitest 提供浏览器执行环境；独立的 `@playwright/test` 尚未安装，完整前后端 E2E 测试将在对应阶段补充。
 
 ## 环境与启动
 
-沿用当前 **Node.js `20.19.2` 和 pnpm**。先使用当前环境执行开发、构建与测试；只有实际运行出现 Node 兼容性错误时，再说明错误并提示更新，不仅凭依赖的 `engines` 声明要求提前升级。这一约定不表示所有构建和测试流程已经验证通过。
+沿用当前 **Node.js `20.19.2` 和 pnpm `12.16.1`**。先使用当前环境执行开发、构建与测试；只有实际运行出现 Node 兼容性错误时，再说明错误并提示更新，不仅凭依赖的 `engines` 声明要求提前升级。这一约定不表示所有构建和测试流程已经验证通过。
 
-仓库目前未通过 `packageManager` 字段固定 pnpm 版本，实施 CI 与 Docker 时应固定一致版本。当前工作区使用 pnpm `12.16.1`。
+`packageManager` 已固定为 `pnpm@12.16.1`；CI 与 Docker 应使用相同版本。
 
 从仓库根目录执行：
 
@@ -54,7 +54,7 @@ pnpm dev
 | `pnpm format:check` | 只检查格式 |
 | `pnpm test` | 启动 Vitest 测试，交互模式下通常保持监听 |
 | `pnpm test --run --browser.headless` | 单次运行无头 Chromium 浏览器测试 |
-| `pnpm test:browser` | 使用独立的 `vitest.browser.config.ts`，该配置的浏览器实例列表当前尚待补充 |
+| `pnpm test:browser` | 使用复用 Vite 配置的浏览器测试入口，支持相同的单次无头参数 |
 
 当前环境已安装 Playwright 和 Chromium，直接使用现有安装执行测试，无需重复安装。以下命令仅用于新环境或浏览器缺失时：
 
@@ -69,7 +69,7 @@ pnpm exec playwright install --with-deps chromium
 pnpm test --run --browser.headless
 ```
 
-当前尚无测试用例，安装浏览器及 provider 不表示测试已经完成。`pnpm test` 使用 `vite.config.ts` 中的 Chromium 实例；独立的 `vitest.browser.config.ts` 当前 `instances` 为空，补充实例前不把 `pnpm test:browser` 作为验收入口。组件测试使用现有 Vitest Browser Mode 与 vitest-browser-react；独立 E2E 测试需要后续添加 `@playwright/test` 和相应配置。
+`pnpm test` 与 `pnpm test:browser` 复用同一份 Vite 插件、`@/` 别名和显式 Chromium 实例。基础测试验证首页、About 的链接导航与根布局 Query Provider；运行 `pnpm test:browser --run --browser.headless` 可单次验收。组件测试使用现有 Vitest Browser Mode 与 vitest-browser-react；独立 E2E 测试需要后续添加 `@playwright/test` 和相应配置。
 
 ## 目录与约定
 
