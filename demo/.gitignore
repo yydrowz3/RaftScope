@@ -1,0 +1,31 @@
+# Dependencies and build output
+node_modules/
+dist/
+dist-ssr/
+bin/
+build/
+coverage/
+*.tsbuildinfo
+
+# Tool caches and browser artifacts
+.tanstack/
+.vite/
+.pnpm-store/
+.cache/
+playwright-report/
+playwright/.cache/
+test-results/
+__screenshots__/
+
+# Logs and temporary files
+logs/
+*.log
+*.tmp
+*.temp
+.DS_Store
+
+# Real environment files; sanitized examples may be tracked
+.env
+.env.*
+!.env.example
+!.env.*.example
