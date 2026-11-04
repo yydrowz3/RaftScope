@@ -1,4 +1,5 @@
-import { Field, FieldLabel } from "@/components/ui/field";
+import { useTranslation } from "react-i18next";
+import { Field, FieldLabel, FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useState } from "react";
 import {
@@ -18,6 +19,7 @@ import { sessionKey, useSession } from "./session";
 import type { SessionResponse } from "@/types/api";
 
 export function SessionMenu() {
+  const { t } = useTranslation();
   const session = useSession();
   const client = useQueryClient();
   const [open, setOpen] = useState(false);
@@ -59,33 +61,32 @@ export function SessionMenu() {
   return (
     <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
       <span className="text-xs text-muted-foreground">
-        {session.data?.authenticated ? "管理员" : "只读访客"}
+        {session.data?.authenticated ? t("Administrator") : t("Read-only visitor")}
       </span>
       {session.data?.authenticated ? (
         <Button variant="outline" onClick={() => logout.mutate()} disabled={logout.isPending}>
           <LogOut />
-          {logout.isPending ? "正在注销…" : "注销"}
+          {logout.isPending ? t("Signing out…") : t("Sign out")}
         </Button>
       ) : (
         <Dialog open={open} onOpenChange={changeOpen}>
           <DialogTrigger
             render={<Button variant="outline" disabled={!session.data?.adminConfigured} />}
           >
-            <LockKeyhole />
-            管理员登录
+            <LockKeyhole /> {t("Administrator sign in")}
           </DialogTrigger>
           <DialogContent
             showCloseButton={false}
             className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
           >
             <div className="flex items-center justify-between gap-4">
-              <DialogTitle>管理员登录</DialogTitle>
+              <DialogTitle>{t("Administrator sign in")}</DialogTitle>
               <DialogClose
                 render={
                   <Button
                     variant="ghost"
                     size="icon"
-                    aria-label="关闭登录"
+                    aria-label={t("Close sign in")}
                     disabled={login.isPending}
                   />
                 }
@@ -94,7 +95,7 @@ export function SessionMenu() {
               </DialogClose>
             </div>
             <DialogDescription>
-              登录后可操作这个共享集群。请勿输入任何私密业务数据。
+              {t("Sign in to control this shared cluster. Do not enter private data.")}
             </DialogDescription>
             <form
               onSubmit={(event) => {
@@ -105,12 +106,13 @@ export function SessionMenu() {
               <form.Field
                 name="password"
                 validators={{
-                  onChange: ({ value }) => (!value ? "请输入管理员密码" : undefined),
+                  onChange: ({ value }) =>
+                    !value ? "Enter the administrator password" : undefined,
                 }}
               >
                 {(field) => (
                   <Field className="mb-4">
-                    <FieldLabel htmlFor="admin-password">管理员密码</FieldLabel>
+                    <FieldLabel htmlFor="admin-password">{t("Administrator password")}</FieldLabel>
                     <Input
                       id="admin-password"
                       autoFocus
@@ -119,19 +121,24 @@ export function SessionMenu() {
                       value={field.state.value}
                       onChange={(event) => field.handleChange(event.target.value)}
                       onBlur={field.handleBlur}
+                      aria-invalid={field.state.meta.errors.length > 0}
+                      aria-describedby="password-error"
                       required
                       disabled={login.isPending}
                     />
+                    <FieldError id="password-error">
+                      {field.state.meta.errors.map((key) => t(key ?? "")).join("; ")}
+                    </FieldError>
                   </Field>
                 )}
               </form.Field>
               {login.error && (
                 <p role="alert" className="text-xs leading-6 text-destructive">
-                  {errorMessage(login.error)}
+                  {errorMessage(login.error, t)}
                 </p>
               )}
               <Button type="submit" className="mt-4 w-full" disabled={login.isPending}>
-                {login.isPending ? "正在验证…" : "登录"}
+                {login.isPending ? t("Verifying…") : t("Sign in")}
               </Button>
             </form>
           </DialogContent>
@@ -139,15 +146,16 @@ export function SessionMenu() {
       )}
       {session.isError && (
         <span role="alert" className="text-xs leading-6 text-destructive">
-          会话查询失败 <button onClick={() => void session.refetch()}>重试</button>
+          {t("Session lookup failed")}{" "}
+          <button onClick={() => void session.refetch()}>{t("Retry")}</button>
         </span>
       )}
       {session.data && !session.data.adminConfigured && (
-        <span className="text-muted-foreground">管理员未配置</span>
+        <span className="text-muted-foreground">{t("Administrator not configured")}</span>
       )}
       {logout.error && (
         <span role="alert" className="text-xs leading-6 text-destructive">
-          {errorMessage(logout.error)}
+          {errorMessage(logout.error, t)}
         </span>
       )}
     </div>

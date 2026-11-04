@@ -24,27 +24,27 @@ test("multiple local leaders, partition, stopped and stale states", async () => 
   await expect
     .element(
       screen
-        .getByRole("article", { name: "节点 0", exact: true })
+        .getByRole("article", { name: "Node 0", exact: true })
         .getByText("Leader", { exact: true }),
     )
     .toBeVisible();
   await expect
     .element(
       screen
-        .getByRole("article", { name: "节点 1", exact: true })
+        .getByRole("article", { name: "Node 1", exact: true })
         .getByText("Leader", { exact: true }),
     )
     .toBeVisible();
   await expect
     .element(
       screen
-        .getByRole("article", { name: "节点 2", exact: true })
-        .getByText("已停止 · 上次 Follower"),
+        .getByRole("article", { name: "Node 2", exact: true })
+        .getByText("Stopped · last role Follower"),
     )
     .toBeVisible();
-  await expect.element(screen.getByRole("button", { name: "恢复链路 0 ↔ 1" })).toBeDisabled();
+  await expect.element(screen.getByRole("button", { name: "Restore link 0 ↔ 1" })).toBeDisabled();
   await act(() => stream().fail());
-  await expect.element(screen.getByText("连接中断 · 数据已过期")).toBeVisible();
+  await expect.element(screen.getByText("Disconnected · stale data")).toBeVisible();
 });
 test("node control waits for SSE and does not optimistically change state", async () => {
   const api = mockAPI(admin);
@@ -55,16 +55,16 @@ test("node control waits for SSE and does not optimistically change state", asyn
     String(input).endsWith("/nodes/0/stop") ? json(stopped) : original(input, init),
   );
   const screen = await loaded();
-  await screen.getByRole("button", { name: "停止节点 0", exact: true }).click();
-  await expect.element(screen.getByText("正在操作，等待服务端状态确认…")).toBeVisible();
+  await screen.getByRole("button", { name: "Stop node 0", exact: true }).click();
+  await expect.element(screen.getByText("Waiting for server state confirmation…")).toBeVisible();
   await expect
-    .element(screen.getByRole("button", { name: "停止节点 0", exact: true }))
+    .element(screen.getByRole("button", { name: "Stop node 0", exact: true }))
     .toBeDisabled();
   await act(() => stream().send("state", stopped));
   await expect
-    .element(screen.getByRole("button", { name: "启动节点 0", exact: true }))
+    .element(screen.getByRole("button", { name: "Start node 0", exact: true }))
     .toBeEnabled();
-  await expect.element(screen.getByText("操作已由服务端状态确认")).toBeVisible();
+  await expect.element(screen.getByText("Operation confirmed by server state")).toBeVisible();
 });
 test("network errors, symmetric changes and reset confirmation", async () => {
   const api = mockAPI(admin);
@@ -74,17 +74,19 @@ test("network errors, symmetric changes and reset confirmation", async () => {
   api.fetcher.mockImplementation(async (input, init) => {
     if (String(input) === "/api/network")
       return fail
-        ? json({ code: "SCENARIO_BUSY", message: "演示正在占用控制权" }, 409)
+        ? json({ code: "SCENARIO_BUSY", message: "An experiment owns cluster control." }, 409)
         : json(next);
     if (String(input) === "/api/cluster/reset") return json(clusterState("reset-cluster"));
     return original(input, init);
   });
   const screen = await loaded();
-  await screen.getByRole("button", { name: "断开链路 0 ↔ 1" }).click();
-  await expect.element(screen.getByRole("alert")).toHaveTextContent("演示正在占用控制权");
+  await screen.getByRole("button", { name: "Disconnect link 0 ↔ 1" }).click();
+  await expect
+    .element(screen.getByRole("alert"))
+    .toHaveTextContent("An experiment owns cluster control.");
   fail = false;
   next.network.links[0][1] = next.network.links[1][0] = false;
-  await screen.getByRole("button", { name: "断开链路 0 ↔ 1" }).click();
+  await screen.getByRole("button", { name: "Disconnect link 0 ↔ 1" }).click();
   await expect
     .poll(() => api.fetcher.mock.calls.filter(([url]) => String(url) === "/api/network").length)
     .toBe(2);
@@ -96,14 +98,14 @@ test("network errors, symmetric changes and reset confirmation", async () => {
   expect(body.links[0][1]).toBe(false);
   expect(body.links[1][0]).toBe(false);
   await act(() => stream().send("state", next));
-  await expect.element(screen.getByRole("button", { name: "恢复链路 0 ↔ 1" })).toBeEnabled();
-  await screen.getByRole("button", { name: "重置集群", exact: true }).click();
-  await screen.getByRole("button", { name: "取消", exact: true }).click();
+  await expect.element(screen.getByRole("button", { name: "Restore link 0 ↔ 1" })).toBeEnabled();
+  await screen.getByRole("button", { name: "Reset cluster", exact: true }).click();
+  await screen.getByRole("button", { name: "Cancel", exact: true }).click();
   expect(
     api.fetcher.mock.calls.filter(([url]) => String(url) === "/api/cluster/reset"),
   ).toHaveLength(0);
-  await screen.getByRole("button", { name: "重置集群", exact: true }).click();
-  await screen.getByRole("button", { name: "确认清空并重置" }).click();
+  await screen.getByRole("button", { name: "Reset cluster", exact: true }).click();
+  await screen.getByRole("button", { name: "Confirm clear and reset" }).click();
   await expect
     .poll(
       () => api.fetcher.mock.calls.filter(([url]) => String(url) === "/api/cluster/reset").length,
@@ -119,9 +121,11 @@ test("scenario exclusivity retains reset while disabling manual controls", async
   state.scenario.status = "running";
   const screen = await loaded(state);
   await expect
-    .element(screen.getByRole("button", { name: "停止节点 0", exact: true }))
+    .element(screen.getByRole("button", { name: "Stop node 0", exact: true }))
     .toBeDisabled();
-  await expect.element(screen.getByRole("button", { name: "重置集群", exact: true })).toBeEnabled();
+  await expect
+    .element(screen.getByRole("button", { name: "Reset cluster", exact: true }))
+    .toBeEnabled();
 });
 
 test("five nodes expose ten links, high node IDs and full-network restoration", async () => {
@@ -133,27 +137,27 @@ test("five nodes expose ten links, high node IDs and full-network restoration", 
       : original(input, init),
   );
   const screen = await loaded();
-  expect(document.querySelectorAll("article[aria-label^='节点 ']")).toHaveLength(5);
+  expect(document.querySelectorAll("article[aria-label^='Node ']")).toHaveLength(5);
   expect(document.querySelectorAll("svg[aria-labelledby='topology-title'] circle")).toHaveLength(5);
   expect(
-    document.querySelector("[aria-label='链路控制']")?.querySelectorAll("button"),
+    document.querySelector("[aria-label='Link controls']")?.querySelectorAll("button"),
   ).toHaveLength(10);
-  await expect.element(screen.getByText("5 / 5 在线", { exact: true })).toBeVisible();
+  await expect.element(screen.getByText("5 / 5 online", { exact: true })).toBeVisible();
   for (const id of [3, 4]) {
-    await screen.getByRole("button", { name: `停止节点 ${id}`, exact: true }).click();
+    await screen.getByRole("button", { name: `Stop node ${id}`, exact: true }).click();
     const stopped = clusterState();
     stopped.nodes[id].running = false;
     await act(() => stream().send("state", stopped));
     await expect
-      .element(screen.getByRole("button", { name: `启动节点 ${id}`, exact: true }))
+      .element(screen.getByRole("button", { name: `Start node ${id}`, exact: true }))
       .toBeEnabled();
-    await screen.getByRole("button", { name: `启动节点 ${id}`, exact: true }).click();
+    await screen.getByRole("button", { name: `Start node ${id}`, exact: true }).click();
     await act(() => stream().send("state", clusterState()));
     await expect
-      .element(screen.getByRole("button", { name: `停止节点 ${id}`, exact: true }))
+      .element(screen.getByRole("button", { name: `Stop node ${id}`, exact: true }))
       .toBeEnabled();
   }
-  await screen.getByRole("button", { name: "断开链路 3 ↔ 4" }).click();
+  await screen.getByRole("button", { name: "Disconnect link 3 ↔ 4" }).click();
   const sentLinks = () =>
     JSON.parse(
       String(
@@ -169,14 +173,14 @@ test("five nodes expose ten links, high node IDs and full-network restoration", 
   const partitioned = clusterState();
   partitioned.network.links[3][4] = partitioned.network.links[4][3] = false;
   await act(() => stream().send("state", partitioned));
-  await expect.element(screen.getByRole("button", { name: "恢复链路 3 ↔ 4" })).toBeEnabled();
-  await screen.getByRole("button", { name: "恢复全部连通", exact: true }).click();
+  await expect.element(screen.getByRole("button", { name: "Restore link 3 ↔ 4" })).toBeEnabled();
+  await screen.getByRole("button", { name: "Restore all links", exact: true }).click();
   await expect
     .poll(() => api.fetcher.mock.calls.filter(([url]) => String(url) === "/api/network").length)
     .toBe(2);
   expect(sentLinks()).toEqual(Array.from({ length: 5 }, () => Array<boolean>(5).fill(true)));
   await act(() => stream().send("state", clusterState()));
-  await expect.element(screen.getByRole("button", { name: "断开链路 3 ↔ 4" })).toBeEnabled();
+  await expect.element(screen.getByRole("button", { name: "Disconnect link 3 ↔ 4" })).toBeEnabled();
 });
 
 test("topology and filters follow the received membership", async () => {
@@ -186,12 +190,12 @@ test("topology and filters follow the received membership", async () => {
   const screen = await loaded(state);
   expect(document.querySelectorAll("svg[aria-labelledby='topology-title'] circle")).toHaveLength(4);
   expect(
-    document.querySelector("[aria-label='链路控制']")?.querySelectorAll("button"),
+    document.querySelector("[aria-label='Link controls']")?.querySelectorAll("button"),
   ).toHaveLength(6);
-  await expect.element(screen.getByText("4 / 4 在线", { exact: true })).toBeVisible();
+  await expect.element(screen.getByText("4 / 4 online", { exact: true })).toBeVisible();
   expect(
     Array.from(
-      document.querySelector<HTMLSelectElement>("select[aria-label='节点筛选']")!.options,
+      document.querySelector<HTMLSelectElement>("select[aria-label='Filter by node']")!.options,
     ).map((option) => option.value),
   ).toEqual(["all", "cluster", "0", "1", "2", "3"]);
 });

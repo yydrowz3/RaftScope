@@ -1,3 +1,5 @@
+import i18n from "@/i18n";
+import { I18nextProvider, useTranslation } from "react-i18next";
 import { useEffect, useState, type ReactNode } from "react";
 import { MutationCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ThemeProvider } from "./theme";
@@ -25,14 +27,34 @@ function makeQueryClient() {
   return client;
 }
 
+function DocumentLanguage() {
+  const { t, i18n } = useTranslation();
+  useEffect(() => {
+    document.documentElement.lang = i18n.language;
+    document.title = "RaftScope";
+    document
+      .querySelector('meta[name="description"]')
+      ?.setAttribute(
+        "content",
+        t(
+          "Observe Raft elections, log replication and a versioned KV state machine in a shared live console.",
+        ),
+      );
+  }, [t, i18n.language]);
+  return null;
+}
+
 export function AppProviders({ children }: { children: ReactNode }) {
   const [client] = useState(makeQueryClient);
   useEffect(() => {
     return acquireEvents();
   }, []);
   return (
-    <ThemeProvider>
-      <QueryClientProvider client={client}>{children}</QueryClientProvider>
-    </ThemeProvider>
+    <I18nextProvider i18n={i18n}>
+      <DocumentLanguage />
+      <ThemeProvider>
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      </ThemeProvider>
+    </I18nextProvider>
   );
 }

@@ -1,6 +1,8 @@
+import { useTranslation } from "react-i18next";
 import { useCluster } from "@/stores/cluster";
 import { useSession } from "./session";
 export function useAccess() {
+  const { t } = useTranslation();
   const { data } = useSession();
   const connection = useCluster((s) => s.connection);
   const busy = useCluster(
@@ -15,11 +17,13 @@ export function useAccess() {
     canOperate: authenticated && live && !busy,
     canReset: authenticated && live,
     reason: !authenticated
-      ? "只读模式：管理操作需要管理员身份。"
+      ? t("Read-only mode: administrative operations require an administrator.")
       : !live
-        ? "实时连接恢复后可操作；当前展示可能已过期。"
+        ? t("Operations resume when the live connection recovers; displayed data may be stale.")
         : busy
-          ? "演示正在运行或清理，手动操作暂不可用；仍可重置集群。"
-          : "操作影响所有访客；结果以服务端状态为准。",
+          ? t(
+              "An experiment is running or recovering. Manual controls are paused; the cluster can still be reset.",
+            )
+          : t("Operations affect all visitors; server state determines the result."),
   };
 }

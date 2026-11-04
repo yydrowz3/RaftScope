@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import {
   Table,
   TableHeader,
@@ -27,6 +28,7 @@ import { executeKV, resultLabels, type KVInput } from "./operations";
 import type { Operation } from "@/types/api";
 
 export function KVPanel() {
+  const { t } = useTranslation();
   const access = useAccess();
   const [mode, setMode] = useState<Operation>("put");
   const controller = useRef<AbortController | null>(null);
@@ -36,7 +38,7 @@ export function KVPanel() {
       if (!access.canOperate)
         throw new ApiFailure({
           code: "UNAUTHORIZED",
-          message: "当前不可提交，请检查身份与实时连接",
+          message: "Cannot submit. Check your session and live connection.",
         });
       const id = useCluster.getState().clusterId;
       const current = new AbortController();
@@ -45,7 +47,7 @@ export function KVPanel() {
       try {
         const result = await executeKV(input, current.signal);
         if (result.clusterId !== id || useCluster.getState().clusterId !== id)
-          throw new DOMException("集群已更换", "AbortError");
+          throw new DOMException("Cluster changed", "AbortError");
         return result;
       } finally {
         clearTimeout(timer);
@@ -68,16 +70,16 @@ export function KVPanel() {
   return (
     <Panel
       id="kv"
-      title="KV 操作台"
-      eyebrow="02 / KEY VALUE"
+      title={t("KV workbench")}
+      eyebrow={t("02 / KEY VALUE")}
       aside={
         <Badge variant="outline" className="gap-1.5 font-mono text-[10px]">
-          VERSIONED KV
+          {t("VERSIONED KV")}
         </Badge>
       }
     >
       <ToggleGroup
-        aria-label="KV 操作类型"
+        aria-label={t("KV operation type")}
         value={[mode]}
         onValueChange={(values) => {
           if (values[0] === "put" || values[0] === "get") setMode(values[0]);
@@ -90,26 +92,28 @@ export function KVPanel() {
           value="put"
           className="min-w-0 flex-1 text-xs data-pressed:bg-background data-pressed:shadow-sm"
         >
-          Put 条件写入
+          {t("Put conditional write")}
         </ToggleGroupItem>
         <ToggleGroupItem
           value="get"
           className="min-w-0 flex-1 text-xs data-pressed:bg-background data-pressed:shadow-sm"
         >
-          Get 一致性读取
+          {t("Get consistent read")}
         </ToggleGroupItem>
       </ToggleGroup>
       <p className="my-4 text-xs leading-6 text-muted-foreground">
         {mode === "put"
-          ? "新键使用版本 0；更新需要匹配当前版本。"
-          : "正式读取经过多数派提交与应用，会占用一次 KV 操作额度。"}
+          ? t("Use version 0 for a new key; updates must match the current version.")
+          : t(
+              "Consistent reads require majority commit and application, and count as one KV operation.",
+            )}
       </p>
       <form
         onSubmit={(event) => {
           event.preventDefault();
           void form.handleSubmit();
         }}
-        aria-label="版本 KV 表单"
+        aria-label={t("Versioned KV form")}
       >
         <fieldset
           disabled={!access.canOperate || mutation.isPending}
@@ -125,18 +129,18 @@ export function KVPanel() {
             {(field) => (
               <Field className="mb-4">
                 <FieldLabel htmlFor="kv-key">
-                  键
+                  {t("Key")}{" "}
                   <span className="ml-auto font-mono text-[10px] font-normal text-muted-foreground">
                     {bytes(field.state.value)} / 256 bytes
                   </span>
                 </FieldLabel>
                 <Input
                   id="kv-key"
-                  aria-label="键"
+                  aria-label={t("Key")}
                   value={field.state.value}
                   onChange={(event) => field.handleChange(event.target.value)}
                   onBlur={field.handleBlur}
-                  placeholder="例如 hello"
+                  placeholder={t("e.g. hello")}
                   aria-invalid={field.state.meta.errors.length > 0}
                   aria-describedby="key-error"
                 />
@@ -144,7 +148,7 @@ export function KVPanel() {
                   id="key-error"
                   className="text-[11px] leading-5 text-destructive empty:hidden"
                 >
-                  {field.state.meta.errors.join("；")}
+                  {field.state.meta.errors.map((key) => t(key ?? "")).join("; ")}
                 </FieldError>
               </Field>
             )}
@@ -159,18 +163,18 @@ export function KVPanel() {
             {(field) => (
               <Field className="mb-4">
                 <FieldLabel htmlFor="kv-value">
-                  值
+                  {t("Value")}{" "}
                   <span className="ml-auto font-mono text-[10px] font-normal text-muted-foreground">
                     {bytes(field.state.value)} / 1024 bytes
                   </span>
                 </FieldLabel>
                 <Textarea
                   id="kv-value"
-                  aria-label="值"
+                  aria-label={t("Value")}
                   value={field.state.value}
                   onChange={(event) => field.handleChange(event.target.value)}
                   onBlur={field.handleBlur}
-                  placeholder="公开演示数据"
+                  placeholder={t("Public demo data")}
                   rows={3}
                   disabled={!access.canOperate || mutation.isPending || mode === "get"}
                   aria-invalid={field.state.meta.errors.length > 0}
@@ -180,7 +184,7 @@ export function KVPanel() {
                   id="value-error"
                   className="text-[11px] leading-5 text-destructive empty:hidden"
                 >
-                  {field.state.meta.errors.join("；")}
+                  {field.state.meta.errors.map((key) => t(key ?? "")).join("; ")}
                 </FieldError>
               </Field>
             )}
@@ -194,10 +198,10 @@ export function KVPanel() {
           >
             {(field) => (
               <Field className="mb-4">
-                <FieldLabel htmlFor="kv-version">预期版本</FieldLabel>
+                <FieldLabel htmlFor="kv-version">{t("Expected version")}</FieldLabel>
                 <Input
                   id="kv-version"
-                  aria-label="预期版本"
+                  aria-label={t("Expected version")}
                   value={field.state.value}
                   onChange={(event) => field.handleChange(event.target.value)}
                   onBlur={field.handleBlur}
@@ -210,7 +214,7 @@ export function KVPanel() {
                   id="version-error"
                   className="text-[11px] leading-5 text-destructive empty:hidden"
                 >
-                  {field.state.meta.errors.join("；")}
+                  {field.state.meta.errors.map((key) => t(key ?? "")).join("; ")}
                 </FieldError>
               </Field>
             )}
@@ -223,10 +227,10 @@ export function KVPanel() {
                 disabled={!access.canOperate || mutation.isPending || !canSubmit}
               >
                 {mutation.isPending
-                  ? "正在等待提交与应用…"
+                  ? t("Waiting for commit and application…")
                   : mode === "put"
-                    ? "提交 Put"
-                    : "提交 Get"}
+                    ? t("Submit Put")
+                    : t("Submit Get")}
                 <ArrowRight />
               </Button>
             )}
@@ -240,15 +244,19 @@ export function KVPanel() {
           role="status"
         >
           <div className="flex flex-wrap items-center justify-between gap-2 text-primary [&_strong]:font-medium [&_span]:text-[11px] [&_span]:text-muted-foreground">
-            <strong>{mutation.data.operation === "get" ? "Get" : "Put"} 已提交并应用</strong>
+            <strong>
+              {t("{{operation}} committed and applied", {
+                operation: mutation.data.operation === "get" ? "Get" : "Put",
+              })}
+            </strong>
             <span>{mutation.data.durationMs} ms</span>
           </div>
           <div className="my-3 flex flex-wrap gap-2 text-[11px] text-muted-foreground">
-            版本 <code>{mutation.data.version}</code>
-            <span>键：{mutation.data.key}</span>
+            {t("Version")} <code>{mutation.data.version}</code>
+            <span>{t("Key: {{key}}", { key: mutation.data.key })}</span>
           </div>
-          <pre>{mutation.data.value || "（空值）"}</pre>
-          <small>请求 {mutation.data.requestId}</small>
+          <pre>{mutation.data.value || t("(empty value)")}</pre>
+          <small>{t("Request {{id}}", { id: mutation.data.requestId })}</small>
           {mutation.data.operation === "get" && (
             <form.Subscribe selector={(s) => s.values.key}>
               {(key) => (
@@ -260,7 +268,7 @@ export function KVPanel() {
                     if (mutation.data) form.setFieldValue("version", mutation.data.version);
                   }}
                 >
-                  将读取版本填入表单
+                  {t("Use the read version in the form")}
                 </Button>
               )}
             </form.Subscribe>
@@ -277,11 +285,11 @@ export function KVPanel() {
           )}
           role="alert"
         >
-          <strong>{resultLabels[error?.code ?? ""] ?? "请求未完成"}</strong>
-          <p>{errorMessage(mutation.error)}</p>
+          <strong>{t(resultLabels[error?.code ?? ""] ?? "Request incomplete")}</strong>
+          <p>{errorMessage(mutation.error, t)}</p>
           {error?.code === "WRITE_UNKNOWN" && (
             <>
-              <p>核对键：{mutation.variables?.key}</p>
+              <p>{t("Verify key: {{key}}", { key: mutation.variables?.key })}</p>
               <Button
                 variant="outline"
                 disabled={!access.canOperate || mutation.isPending}
@@ -290,8 +298,7 @@ export function KVPanel() {
                     mutation.mutate({ ...mutation.variables, operation: "get" });
                 }}
               >
-                <Search />
-                重新读取核对
+                <Search /> {t("Read again to verify")}
               </Button>
             </>
           )}
@@ -303,14 +310,15 @@ export function KVPanel() {
   );
 }
 function RecentOperations() {
+  const { t } = useTranslation();
   const operations = useCluster((s) => s.state?.recentOperations);
   return (
     <section
       className="mt-6 border-t pt-5 [&_h3]:flex [&_h3]:flex-wrap [&_h3]:items-center [&_h3]:justify-between [&_h3]:gap-2 [&_h3>span]:text-[10px] [&_h3>span]:font-normal [&_h3>span]:text-muted-foreground [&_ol]:max-h-60 [&_ol]:overflow-auto [&_li]:border-b [&_li]:py-3 [&_li]:text-xs [&_li>div]:flex [&_li>div]:items-center [&_li>div]:gap-2 [&_code]:truncate [&_li>div>span:last-child]:ml-auto [&_li>div>span:last-child]:shrink-0 [&_li>div>span:last-child]:text-muted-foreground [&_li_p]:mt-2 [&_li_p]:wrap-anywhere"
-      aria-label="最近管理员操作"
+      aria-label={t("Recent administrator operations")}
     >
       <h3>
-        最近管理员操作 <span>共享结果 / 最近 20 条</span>
+        {t("Recent administrator operations")} <span>{t("Shared results / latest 20")}</span>
       </h3>
       {operations?.length ? (
         <ol>
@@ -332,11 +340,12 @@ function RecentOperations() {
                         : "text-xs leading-6 text-destructive"
                     }
                   >
-                    {resultLabels[o.error.code] ?? o.error.code} · {o.error.message}
+                    {t(resultLabels[o.error.code] ?? o.error.code)} ·{" "}
+                    {errorMessage(new ApiFailure(o.error), t)}
                   </span>
                 ) : (
                   <>
-                    成功 · 版本 {o.result?.version}{" "}
+                    {t("Success · version {{version}}", { version: o.result?.version })}{" "}
                     <span className="inline-block max-w-full truncate align-bottom text-muted-foreground">
                       {o.result?.value}
                     </span>
@@ -347,20 +356,23 @@ function RecentOperations() {
           ))}
         </ol>
       ) : (
-        <p className="py-5 text-xs leading-6 text-muted-foreground">尚无已完成的管理员 KV 请求</p>
+        <p className="py-5 text-xs leading-6 text-muted-foreground">
+          {t("No completed administrator KV requests yet")}
+        </p>
       )}
     </section>
   );
 }
 function ReplicaView() {
+  const { t } = useTranslation();
   const nodes = useCluster((s) => s.state?.nodes);
   const [selected, setSelected] = useState(0);
   const node = nodes?.[selected];
   return (
     <details className="mt-5 border-t pt-4 [&_summary]:mb-4 [&_summary]:cursor-pointer [&_summary]:text-xs [&_summary]:text-muted-foreground">
-      <summary>调试副本 · 可能滞后</summary>
+      <summary>{t("Debug replica · may lag")}</summary>
       <Field className="mb-4">
-        <FieldLabel htmlFor="replica-node">调试节点</FieldLabel>
+        <FieldLabel htmlFor="replica-node">{t("Debug node")}</FieldLabel>
         <NativeSelect
           id="replica-node"
           className="w-full"
@@ -369,14 +381,13 @@ function ReplicaView() {
         >
           {nodes?.map((n) => (
             <NativeSelectOption key={n.id} value={n.id}>
-              节点 {n.id}
-              {n.running ? "" : "（已停止）"}
+              {t(n.running ? "Node {{id}}" : "Node {{id}} (stopped)", { id: n.id })}
             </NativeSelectOption>
           ))}
         </NativeSelect>
       </Field>
       <p className="mt-3 text-xs leading-6 text-muted-foreground">
-        本地副本仅供观察，不能替代正式一致性 Get。
+        {t("Local replicas are for observation and cannot replace a consistent Get.")}
       </p>
       {node && Object.keys(node.kv).length ? (
         <div className="max-h-48 overflow-auto rounded-lg border">
@@ -386,9 +397,9 @@ function ReplicaView() {
           >
             <TableHeader>
               <TableRow>
-                <TableHead>键</TableHead>
-                <TableHead>值</TableHead>
-                <TableHead>版本</TableHead>
+                <TableHead>{t("Key")}</TableHead>
+                <TableHead>{t("Value")}</TableHead>
+                <TableHead>{t("Version")}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -403,7 +414,9 @@ function ReplicaView() {
           </Table>
         </div>
       ) : (
-        <p className="py-5 text-xs leading-6 text-muted-foreground">此节点没有键值数据</p>
+        <p className="py-5 text-xs leading-6 text-muted-foreground">
+          {t("This node has no KV data")}
+        </p>
       )}
     </details>
   );

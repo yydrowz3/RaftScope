@@ -25,6 +25,7 @@ type ScenarioExecutor interface {
 type ScenarioEvent struct {
 	Type    api.EventType
 	Summary string
+	Message *api.LocalizedMessage
 }
 type scenarioKey struct{}
 type scenarioRun struct {
@@ -42,6 +43,8 @@ var ScenarioNames = map[api.ScenarioID]string{
 }
 
 func cloneScenario(s api.ScenarioState) api.ScenarioState {
+	s.StepMessage = api.CloneMessage(s.StepMessage)
+	s.ReasonMessage = api.CloneMessage(s.ReasonMessage)
 	if s.RunID != nil {
 		v := *s.RunID
 		s.RunID = &v
@@ -76,12 +79,12 @@ func (c *Cluster) checkOperationLocked(ctx context.Context) kv.Code {
 	}
 	return kv.OK
 }
-func (c *Cluster) scenarioEventLocked(kind api.EventType, summary string) {
+func (c *Cluster) scenarioEventLocked(kind api.EventType, summary string, message *api.LocalizedMessage) {
 	if len(c.scenarioEvents) == scenarioEventLimit {
 		copy(c.scenarioEvents, c.scenarioEvents[1:])
-		c.scenarioEvents[len(c.scenarioEvents)-1] = ScenarioEvent{kind, summary}
+		c.scenarioEvents[len(c.scenarioEvents)-1] = ScenarioEvent{kind, summary, api.CloneMessage(message)}
 	} else {
-		c.scenarioEvents = append(c.scenarioEvents, ScenarioEvent{kind, summary})
+		c.scenarioEvents = append(c.scenarioEvents, ScenarioEvent{kind, summary, api.CloneMessage(message)})
 	}
 }
 func (c *Cluster) StartScenario(id api.ScenarioID, executor ScenarioExecutor) (api.ScenarioState, error) {
@@ -125,8 +128,8 @@ func (c *Cluster) StartScenario(id api.ScenarioID, executor ScenarioExecutor) (a
 	if id == api.SnapshotCatchup {
 		total = 13
 	}
-	c.scenario = api.ScenarioState{RunID: &r.id, ID: &id, Name: ScenarioNames[id], Status: api.ScenarioRunning, Step: "准备新集群", TotalSteps: total}
-	c.scenarioEventLocked(api.EventScenarioStep, "演示开始："+ScenarioNames[id])
+	c.scenario = api.ScenarioState{RunID: &r.id, ID: &id, Name: ScenarioNames[id], Status: api.ScenarioRunning, Step: "准备新集群", StepMessage: msg("backend.step.prepare"), TotalSteps: total}
+	c.scenarioEventLocked(api.EventScenarioStep, "演示开始："+ScenarioNames[id], msg("backend.event.scenario-started", "scenarioId", string(id)))
 	initial := cloneScenario(c.scenario)
 	c.mu.Unlock()
 	go c.runScenario(r, id)
@@ -144,6 +147,7 @@ func (c *Cluster) cancelScenario(ctx context.Context) error {
 	if r != nil {
 		c.scenario.Status = api.ScenarioCancelling
 		c.scenario.Step = "正在恢复网络和节点"
+		c.scenario.StepMessage = msg("backend.step.recover")
 		r.cancel()
 	}
 	c.mu.Unlock()
@@ -157,7 +161,7 @@ func (c *Cluster) cancelScenario(ctx context.Context) error {
 		return ctx.Err()
 	}
 }
-func (c *Cluster) step(r *scenarioRun, name string, fn func(context.Context) error) error {
+func (c *Cluster) step(r *scenarioRun, name string, message *api.LocalizedMessage, fn func(context.Context) error) error {
 	if err := r.ctx.Err(); err != nil {
 		return err
 	}
@@ -168,8 +172,9 @@ func (c *Cluster) step(r *scenarioRun, name string, fn func(context.Context) err
 	}
 	c.scenario.StepIndex++
 	c.scenario.Step = name
+	c.scenario.StepMessage = api.CloneMessage(message)
 	c.scenario.Progress = float64(c.scenario.StepIndex-1) / float64(c.scenario.TotalSteps)
-	c.scenarioEventLocked(api.EventScenarioStep, name)
+	c.scenarioEventLocked(api.EventScenarioStep, name, message)
 	c.mu.Unlock()
 	timeout := 10 * time.Second
 	if c.cfg.StepTimeout > 0 && c.cfg.StepTimeout < timeout {
@@ -182,7 +187,11 @@ func (c *Cluster) step(r *scenarioRun, name string, fn func(context.Context) err
 		err = ctx.Err()
 	}
 	if errors.Is(err, context.DeadlineExceeded) {
-		return fmt.Errorf("步骤超时：%s", name)
+		params := map[string]any{"stepKey": message.Key}
+		for key, value := range message.Params {
+			params[key] = value
+		}
+		return scenarioFailure(fmt.Errorf("步骤超时：%s", name), &api.LocalizedMessage{Key: "backend.reason.step-timeout", Params: params})
 	}
 	return err
 }
@@ -265,27 +274,34 @@ func (c *Cluster) runScenario(r *scenarioRun, id api.ScenarioID) {
 	if c.run == r && c.current == r.g {
 		status := api.ScenarioCompleted
 		reason := ""
+		var reasonMessage *api.LocalizedMessage
 		if r.ctx.Err() != nil {
 			status = api.ScenarioCancelled
 			reason = "演示已取消，网络与节点已恢复"
+			reasonMessage = msg("backend.reason.cancelled")
 		} else if err != nil {
 			status = api.ScenarioFailed
 			reason = err.Error()
+			reasonMessage = failureMessage(err)
 		}
 		if cleanup != nil {
 			status = api.ScenarioFailed
 			reason = "恢复失败：" + cleanup.Error()
+			reasonMessage = msg("backend.reason.recovery-failed")
 		}
 		c.scenario.Status = status
 		c.scenario.Step = "清理完成"
+		c.scenario.StepMessage = msg("backend.step.cleaned")
+		c.scenario.ReasonMessage = api.CloneMessage(reasonMessage)
 		if status == api.ScenarioCompleted {
 			c.scenario.Progress = 1
 			c.scenario.Step = "演示完成"
+			c.scenario.StepMessage = msg("backend.step.completed")
 		}
 		if reason != "" {
 			c.scenario.Reason = &reason
 		}
-		c.scenarioEventLocked(api.EventScenarioFinished, fmt.Sprintf("%s：%s", c.scenario.Name, status))
+		c.scenarioEventLocked(api.EventScenarioFinished, fmt.Sprintf("%s：%s", c.scenario.Name, status), msg("backend.event.scenario-finished", "scenarioId", string(id), "status", string(status)))
 		c.run = nil
 	}
 	c.mu.Unlock()
@@ -315,7 +331,7 @@ func (c *Cluster) scenarioKV(ctx context.Context, r *scenarioRun, command kv.Com
 			if ctx.Err() != nil {
 				return result, ctx.Err()
 			}
-			return result, fmt.Errorf("KV 请求未完成：%s", result.Result.Code)
+			return result, scenarioFailure(fmt.Errorf("KV 请求未完成：%s", result.Result.Code), msg("backend.reason.kv-failed", "code", string(result.Result.Code)))
 		}
 		timer := time.NewTimer(200 * time.Millisecond)
 		select {
@@ -342,20 +358,20 @@ func (c *Cluster) replicas(ctx context.Context, r *scenarioRun, key, value strin
 	})
 }
 func (c *Cluster) electionScenario(r *scenarioRun) error {
-	if err := c.step(r, "等待真实 Leader 选举", func(ctx context.Context) error { _, err := c.findLeader(ctx, -1); return err }); err != nil {
+	if err := c.step(r, "等待真实 Leader 选举", msg("backend.step.elect-leader"), func(ctx context.Context) error { _, err := c.findLeader(ctx, -1); return err }); err != nil {
 		return err
 	}
-	if err := c.step(r, "提交条件写入并等待多数派应用", func(ctx context.Context) error {
+	if err := c.step(r, "提交条件写入并等待多数派应用", msg("backend.step.commit-write"), func(ctx context.Context) error {
 		_, err := c.scenarioKV(ctx, r, kv.Command{Operation: kv.Put, Key: "demo-election", Value: "Raft 达成共识", Version: 0})
 		return err
 	}); err != nil {
 		return err
 	}
-	return c.step(r, "核对全部副本的值与版本", func(ctx context.Context) error { return c.replicas(ctx, r, "demo-election", "Raft 达成共识", 1) })
+	return c.step(r, "核对全部副本的值与版本", msg("backend.step.verify-replicas"), func(ctx context.Context) error { return c.replicas(ctx, r, "demo-election", "Raft 达成共识", 1) })
 }
 func (c *Cluster) failoverScenario(r *scenarioRun) error {
 	var old core.NodeID
-	if err := c.step(r, "选举 Leader 并提交初始值", func(ctx context.Context) error {
+	if err := c.step(r, "选举 Leader 并提交初始值", msg("backend.step.elect-and-write"), func(ctx context.Context) error {
 		var err error
 		old, err = c.findLeader(ctx, -1)
 		if err != nil {
@@ -366,28 +382,28 @@ func (c *Cluster) failoverScenario(r *scenarioRun) error {
 	}); err != nil {
 		return err
 	}
-	if err := c.step(r, "停止当前 Leader", func(ctx context.Context) error { return c.stopForScenario(r, old) }); err != nil {
+	if err := c.step(r, "停止当前 Leader", msg("backend.step.stop-leader"), func(ctx context.Context) error { return c.stopForScenario(r, old) }); err != nil {
 		return err
 	}
-	if err := c.step(r, "等待其余节点选出新 Leader", func(ctx context.Context) error { _, err := c.findLeader(ctx, old); return err }); err != nil {
+	if err := c.step(r, "等待其余节点选出新 Leader", msg("backend.step.elect-new-leader"), func(ctx context.Context) error { _, err := c.findLeader(ctx, old); return err }); err != nil {
 		return err
 	}
-	if err := c.step(r, "由新多数派提交新版本", func(ctx context.Context) error {
+	if err := c.step(r, "由新多数派提交新版本", msg("backend.step.majority-write"), func(ctx context.Context) error {
 		_, err := c.scenarioKV(ctx, r, kv.Command{Operation: kv.Put, Key: "demo-failover", Value: "故障后", Version: 1})
 		return err
 	}); err != nil {
 		return err
 	}
-	if err := c.step(r, "恢复原 Leader 节点", func(ctx context.Context) error { return c.startForScenario(r, old) }); err != nil {
+	if err := c.step(r, "恢复原 Leader 节点", msg("backend.step.restore-leader"), func(ctx context.Context) error { return c.startForScenario(r, old) }); err != nil {
 		return err
 	}
-	if err := c.step(r, "等待全部副本应用新版本", func(ctx context.Context) error { return c.replicas(ctx, r, "demo-failover", "故障后", 2) }); err != nil {
+	if err := c.step(r, "等待全部副本应用新版本", msg("backend.step.wait-replicas"), func(ctx context.Context) error { return c.replicas(ctx, r, "demo-failover", "故障后", 2) }); err != nil {
 		return err
 	}
-	return c.step(r, "正式读取确认故障切换结果", func(ctx context.Context) error {
+	return c.step(r, "正式读取确认故障切换结果", msg("backend.step.verify-failover"), func(ctx context.Context) error {
 		out, err := c.scenarioKV(ctx, r, kv.Command{Operation: kv.Get, Key: "demo-failover"})
 		if err == nil && (out.Result.Version != 2 || out.Result.Value != "故障后") {
-			return errors.New("最终读取与预期不一致")
+			return scenarioFailure(errors.New("最终读取与预期不一致"), msg("backend.reason.read-mismatch"))
 		}
 		return err
 	})

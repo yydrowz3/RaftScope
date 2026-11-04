@@ -4,6 +4,21 @@ import type { ClusterEvent, ClusterState } from "@/types/api";
 let source: EventSource | null = null;
 let users = 0;
 
+function validMessage(value: unknown): boolean {
+  if (value === undefined) return true;
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const message = value as { key?: unknown; params?: unknown };
+  return (
+    typeof message.key === "string" &&
+    (message.params === undefined ||
+      (!!message.params &&
+        typeof message.params === "object" &&
+        !Array.isArray(message.params) &&
+        Object.values(message.params).every(
+          (item) => typeof item === "string" || (typeof item === "number" && Number.isFinite(item)),
+        )))
+  );
+}
 function statePayload(value: unknown): value is ClusterState {
   if (!value || typeof value !== "object") return false;
   const state = value as ClusterState;
@@ -36,7 +51,9 @@ function statePayload(value: unknown): value is ClusterState {
       (row, i) => row[i] === true && row.every((cell, j) => cell === state.network.links[j][i]),
     ) &&
     Array.isArray(state.recentOperations) &&
-    typeof state.scenario?.status === "string"
+    typeof state.scenario?.status === "string" &&
+    validMessage(state.scenario.stepMessage) &&
+    validMessage(state.scenario.reasonMessage)
   );
 }
 function eventPayload(value: unknown): value is ClusterEvent {
@@ -55,6 +72,7 @@ function eventPayload(value: unknown): value is ClusterEvent {
           state.nodes.some((node) => node.id === event.nodeId)))) &&
     typeof event.type === "string" &&
     typeof event.summary === "string" &&
+    validMessage(event.message) &&
     typeof event.time === "string"
   );
 }

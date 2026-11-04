@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import { Link, Outlet } from "@tanstack/react-router";
 import {
@@ -6,7 +7,6 @@ import {
   Braces,
   Database,
   GitBranch,
-  Layers3,
   Menu,
   Radio,
   TerminalSquare,
@@ -22,59 +22,64 @@ import {
   SheetDescription,
   SheetTrigger,
 } from "@/components/ui/sheet";
+import { LanguageMenu } from "./language-menu";
 import { ThemeMenu } from "./theme-menu";
 
 const navClass =
   "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&_svg]:size-4 [&[data-status=active]]:bg-primary/10 [&[data-status=active]]:text-primary";
 function Navigation({ onNavigate }: { onNavigate?: () => void }) {
+  const { t } = useTranslation();
   return (
     <>
       <Link
         to="/"
         onClick={onNavigate}
         className="flex items-center gap-3 px-2 py-1"
-        aria-label="Raft Lab 控制台"
+        aria-label="RaftScope"
       >
-        <span className="rounded-xl bg-primary/10 p-2.5 text-primary">
-          <Layers3 className="size-5" />
-        </span>
+        <img
+          src="/raftscope-logo.png"
+          alt=""
+          width={40}
+          height={40}
+          className="size-10 shrink-0 object-contain dark:invert"
+        />
         <span className="text-lg font-semibold tracking-tight">
-          RAFT<span className="font-normal text-muted-foreground"> / LAB</span>
+          RaftScope
           <small className="mt-0.5 block text-[10px] font-normal tracking-wider text-muted-foreground">
-            分布式系统实验台
+            {t("Distributed systems lab")}
           </small>
         </span>
       </Link>
       <div className="mt-8 mb-3 px-3 font-mono text-[10px] tracking-widest text-muted-foreground">
-        WORKSPACE / 共享实例
+        {t("WORKSPACE / SHARED INSTANCE")}
       </div>
-      <nav aria-label="主导航" className="grid gap-1">
+      <nav aria-label={t("Main navigation")} className="grid gap-1">
         <Link
           to="/"
-          aria-label="控制台"
+          aria-label={t("Console")}
           className={navClass}
           activeOptions={{ exact: true }}
           onClick={onNavigate}
         >
-          <Activity />
-          控制台<span className="ml-auto font-mono text-[10px] opacity-50">01</span>
+          <Activity /> {t("Console")}
+          <span className="ml-auto font-mono text-[10px] opacity-50">01</span>
         </Link>
         <Link to="/about" className={navClass} onClick={onNavigate}>
-          <GitBranch />
-          架构与边界
+          <GitBranch /> {t("Architecture and boundaries")}{" "}
           <ArrowUpRight className="ml-auto opacity-50" />
         </Link>
       </nav>
       <div className="mt-7 mb-3 px-3 text-[10px] tracking-widest text-muted-foreground">
-        观察面板
+        {t("Observation panels")}
       </div>
-      <nav aria-label="面板导航" className="grid gap-1">
+      <nav aria-label={t("Panel navigation")} className="grid gap-1">
         {[
-          { id: "scenarios", title: "预设演示", icon: GitBranch },
-          { id: "cluster", title: "集群拓扑", icon: Radio },
-          { id: "kv", title: "KV 操作", icon: Braces },
-          { id: "logs", title: "复制日志", icon: Database },
-          { id: "timeline", title: "事件时间线", icon: TerminalSquare },
+          { id: "scenarios", title: t("Guided experiments"), icon: GitBranch },
+          { id: "cluster", title: t("Cluster topology"), icon: Radio },
+          { id: "kv", title: t("KV operations"), icon: Braces },
+          { id: "logs", title: t("Replicated log"), icon: Database },
+          { id: "timeline", title: t("Event timeline"), icon: TerminalSquare },
         ].map(({ id, title, icon: Icon }) => (
           <Link
             key={id}
@@ -91,10 +96,10 @@ function Navigation({ onNavigate }: { onNavigate?: () => void }) {
       </nav>
       <div className="mt-auto pt-8 px-3 text-xs text-muted-foreground">
         <Separator className="mb-5" />
-        <span className="mr-2 inline-block size-1.5 rounded-full bg-primary" />
-        内存存储
+        <span className="mr-2 inline-block size-1.5 rounded-full bg-primary" />{" "}
+        {t("In-memory storage")}{" "}
         <small className="mt-3 block font-mono text-[9px] leading-6 tracking-wider">
-          3 NODES · 1 PROCESS
+          {t("5 NODES · 1 PROCESS")}
           <br />
           MIT 6.5840 / LEARNING DEMO
         </small>
@@ -103,6 +108,7 @@ function Navigation({ onNavigate }: { onNavigate?: () => void }) {
   );
 }
 export function Shell() {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   useEffect(() => {
     const media = matchMedia("(min-width: 768px)");
@@ -126,7 +132,7 @@ export function Shell() {
                   <Button
                     variant="outline"
                     size="icon"
-                    aria-label="打开导航"
+                    aria-label={t("Open navigation")}
                     className="md:hidden"
                   />
                 }
@@ -138,18 +144,19 @@ export function Shell() {
                 className="overflow-y-auto p-4 data-[side=left]:w-72 max-w-[calc(100%-2rem)]"
               >
                 <SheetHeader className="sr-only">
-                  <SheetTitle>工作空间导航</SheetTitle>
-                  <SheetDescription>页面与观察面板导航</SheetDescription>
+                  <SheetTitle>{t("Workspace navigation")}</SheetTitle>
+                  <SheetDescription>{t("Pages and observation panels")}</SheetDescription>
                 </SheetHeader>
                 <Navigation onNavigate={() => setOpen(false)} />
               </SheetContent>
             </Sheet>
             <div className="text-xs text-muted-foreground">
-              工作空间 <span className="mx-2 text-border">/</span>
-              <span className="text-foreground">Raft 集群</span>
+              {t("Workspace")} <span className="mx-2 text-border">/</span>
+              <span className="text-foreground">{t("Raft cluster")}</span>
             </div>
           </div>
           <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <LanguageMenu />
             <ThemeMenu />
             <SessionMenu />
           </div>
@@ -158,8 +165,8 @@ export function Shell() {
           <Outlet />
         </main>
         <footer className="mx-auto flex max-w-[1600px] flex-wrap justify-between gap-3 px-4 py-6 font-mono text-[10px] tracking-wider text-muted-foreground lg:px-8">
-          <span>真实共识 · 共享观察 · 内存状态</span>
-          <span>6.5840 / KVSERVER DEMO</span>
+          <span>{t("Real consensus · shared observation · in-memory state")}</span>
+          <span>6.5840 / RaftScope</span>
         </footer>
       </div>
     </div>

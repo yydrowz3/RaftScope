@@ -61,6 +61,9 @@ func TestElectionAndFailoverScenarios(t *testing.T) {
 			if result.Status != api.ScenarioCompleted || result.Progress != 1 || result.StepIndex != result.TotalSteps {
 				t.Fatal(result)
 			}
+			if result.StepMessage == nil || result.StepMessage.Key != "backend.step.completed" {
+				t.Fatal("missing completed message", result)
+			}
 			key, version, value := "demo-election", uint64(1), "Raft 达成共识"
 			if id == api.LeaderFailover {
 				key, version, value = "demo-failover", 2, "故障后"
@@ -78,7 +81,7 @@ func TestElectionAndFailoverScenarios(t *testing.T) {
 			}
 			defer sub.Close()
 			packet := <-sub.C
-			if !bytes.Contains(packet, []byte(`"type":"scenario-step"`)) || !bytes.Contains(packet, []byte(`"type":"scenario-finished"`)) {
+			if !bytes.Contains(packet, []byte(`"type":"scenario-step"`)) || !bytes.Contains(packet, []byte(`"type":"scenario-finished"`)) || !bytes.Contains(packet, []byte(`"key":"backend.event.scenario-finished"`)) {
 				t.Fatal(string(packet))
 			}
 			if c.Stats().ScenarioTasks != 0 || e.Active() != 0 {
@@ -134,6 +137,9 @@ func TestScenarioOwnershipCancelAndReset(t *testing.T) {
 	if err != nil || state.Status != api.ScenarioCancelled {
 		t.Fatal(state, err)
 	}
+	if state.ReasonMessage == nil || state.ReasonMessage.Key != "backend.reason.cancelled" {
+		t.Fatal("missing cancellation message", state)
+	}
 	if c.Stats().ScenarioTasks != 0 || e.Active() != 0 {
 		t.Fatal("cancel leaked work")
 	}
@@ -163,6 +169,14 @@ func TestStepTimeoutAndSharedAdmission(t *testing.T) {
 	await(t, time.Second, func() bool { return terminal(c.Scenario()) })
 	if s := c.Scenario(); s.Status != api.ScenarioFailed || s.Reason == nil || !strings.Contains(*s.Reason, "步骤超时") {
 		t.Fatal(s)
+	}
+	failed := c.Scenario()
+	if failed.ReasonMessage == nil || failed.ReasonMessage.Key != "backend.reason.step-timeout" || failed.ReasonMessage.Params["stepKey"] != "backend.step.elect-leader" {
+		t.Fatal("missing timeout details", failed)
+	}
+	failed.ReasonMessage.Params["stepKey"] = "mutated"
+	if c.Scenario().ReasonMessage.Params["stepKey"] != "backend.step.elect-leader" {
+		t.Fatal("scenario message params alias")
 	}
 	// Exhaust one frozen shared budget. The scenario must not bypass it or propose a write.
 	c2, _ := scenarioCluster(t, cluster.Config{Seed: 2026110404, StepTimeout: time.Second})

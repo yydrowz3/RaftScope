@@ -104,10 +104,15 @@ links[i][j]=false 同时阻断双向请求与响应；非法尺寸、类型或�
 ```text
 {runId:string|null, id:ScenarioId|null, name:string,
  status:"idle"|"running"|"cancelling"|"completed"|"failed"|"cancelled",
- step:string, stepIndex:number, totalSteps:number, progress:number, reason:string|null}
+ step:string, stepIndex:number, totalSteps:number, progress:number, reason:string|null,
+ stepMessage?:LocalizedMessage, reasonMessage?:LocalizedMessage}
 ```
 
-runId 是一次运行标识，独立于 clusterId；name/step 是展示名称/当前步骤。
+runId 是一次运行标识，独立于 clusterId；name/step 是兼容旧客户端的展示名称/当前步骤。
+
+`LocalizedMessage = {key:string, params?:Record<string,string|number>}` 是可选的语言无关描述。`stepMessage` 描述当前步骤，`reasonMessage` 描述失败或取消原因。后台发送同一份描述给所有访客，前端按本地语言翻译；演示名称由 `ScenarioId` 翻译。原有 name/step/reason 字段继续保留。
+
+消息 key 使用 `backend.step.*`、`backend.reason.*`、`backend.event.*`。参数只携带原始标识或数字，不携带拼接后的自然语言。`scenarioId`、`status`、`eventType` 会映射为当前语言标签；步骤超时的 `stepKey` 与批次等参数保留失败步骤信息。uint64 版本及写入次数以字符串传递，避免精度损失。词典缺少所选语言的 key 时回退英文；描述缺失或 key 不认识时显示原文本。用户 KV 内容和日志中的业务内容不翻译。
 stepIndex 无步骤时为 0，运行时从 1 开始；progress 范围 0..1。reason 为失败、取消原因，无原因时为 null。
 初始 idle 时 runId/id/reason 为 null，name/step 为 `""`，stepIndex/totalSteps/progress 为 0。
 
@@ -116,7 +121,7 @@ stepIndex 无步骤时为 0，运行时从 1 开始；progress 范围 0..1。rea
 
 ## 业务错误与状态码
 
-错误体固定为 `ApiError = {code:ErrorCode,message:string}`，message 是中文可读说明，不作为程序判断依据，不额外嵌套在 error 字段。
+错误体固定为 `ApiError = {code:ErrorCode,message:string}`，message 保留原有中文可读说明以兼容旧客户端，不作为程序判断依据；前端按 code 显示本地化提示，不额外嵌套在 error 字段。
 
 | HTTP 状态 | code | 含义 |
 |---|---|---|
@@ -145,7 +150,9 @@ KV 限流每秒 5 次、突发 10 次，最多 16 个在途操作；演示内部
 | `event` | `ClusterEvent`（Go `Event`） | 追加真实时间线事件 |
 | `reset` | `ClusterState` | 带新 clusterId 的完整替换状态；清空旧视图、时间线与选择状态 |
 
-`ClusterEvent` 为 `{clusterId:string,sequence:number,time:Timestamp,nodeId:NodeId|null,type:EventType,summary:string}`。
+事件的 `message` 用于本地化摘要，`summary` 保留兼容回退文本；历史重放包含同一消息描述，切换语言无需重连。
+
+`ClusterEvent` 为 `{clusterId:string,sequence:number,time:Timestamp,nodeId:NodeId|null,type:EventType,summary:string,message?:LocalizedMessage}`。
 sequence 在集群内从 1 单调递增，nodeId=null 表示集群事件，0 是有效节点。
 type 固定为：`role-changed`、`log-appended`、`committed`、`applied`、`snapshot-created`、`snapshot-installed`、`node-started`、`node-stopped`、`network-changed`、`cluster-reset`、`operation-finished`、`scenario-step`、`scenario-finished`。
 摘要不含密码、Cookie 或完整 KV 值；心跳不逐条进入时间线。

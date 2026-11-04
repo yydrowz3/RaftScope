@@ -124,7 +124,14 @@ export interface ScenarioRequest {
   id: ScenarioId;
 }
 
+export interface LocalizedMessage {
+  key: string;
+  params?: Record<string, string | number>;
+}
+
 export interface ScenarioState {
+  stepMessage?: LocalizedMessage;
+  reasonMessage?: LocalizedMessage;
   runId: string | null;
   id: ScenarioId | null;
   name: string;
@@ -160,6 +167,7 @@ export type EventType =
   | "scenario-finished";
 
 export interface ClusterEvent {
+  message?: LocalizedMessage;
   clusterId: string;
   sequence: number;
   time: Timestamp;

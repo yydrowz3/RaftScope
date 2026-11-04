@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { Info } from "lucide-react";
 import { ScenarioPanel } from "@/features/scenarios/scenario-panel";
@@ -11,26 +12,37 @@ import { TimelinePanel } from "@/features/timeline/timeline-panel";
 
 export const Route = createFileRoute("/")({ component: Console });
 function Console() {
+  const { t } = useTranslation();
   const generation = useCluster((s) => s.generation);
   return (
     <div className="mx-auto max-w-[1600px] space-y-6 px-4 py-6 lg:px-8 lg:py-8">
       <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center [&_h1]:my-2 [&_h1]:text-3xl [&_h1]:font-semibold [&_h1]:tracking-tight [&_p]:text-sm [&_p]:leading-6 [&_p]:text-muted-foreground">
         <div>
           <span className="font-mono text-[10px] tracking-widest text-muted-foreground">
-            DISTRIBUTED SYSTEMS / LIVE WORKSPACE
+            {t("DISTRIBUTED SYSTEMS / LIVE WORKSPACE")}
           </span>
           <h1>
-            让共识<span className="text-primary">看得见。</span>
+            <Trans
+              t={t}
+              i18nKey="hero.title"
+              components={{ accent: <span className="text-primary" /> }}
+            />
           </h1>
-          <p>观察选举、日志复制与状态机，探索五个节点如何达成一致。</p>
+          <p>
+            {t(
+              "Observe elections, log replication and state machines as five nodes reach agreement.",
+            )}
+          </p>
         </div>
         <ConnectionStatus />
       </div>
       <Alert role="note" className="border-primary/20 bg-primary/5">
         <Info className="text-primary" />
-        <AlertTitle>公开演示环境</AlertTitle>
+        <AlertTitle>{t("Public demo environment")}</AlertTitle>
         <AlertDescription className="text-xs leading-6">
-          所有数据对访客可见。平台重启会清空数据和登录会话，请勿输入私密信息。
+          {t(
+            "All data is visible to visitors. Restarting the platform clears data and sessions. Do not enter private information.",
+          )}
         </AlertDescription>
       </Alert>
       <ResetNotice />

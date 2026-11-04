@@ -16,20 +16,24 @@ afterEach(() => {
 
 test("guest shell, keyboard login, wrong password and logout", async () => {
   const { screen } = await renderConsole();
-  await expect.element(screen.getByText("只读访客", { exact: true })).toBeVisible();
-  await expect.element(screen.getByText("所有数据对访客可见。", { exact: false })).toBeVisible();
-  await expect.element(screen.getByRole("button", { name: "提交 Put" })).toBeDisabled();
-  await screen.getByRole("button", { name: "管理员登录" }).click();
-  await screen.getByLabelText("管理员密码").fill("wrong");
+  await expect.element(screen.getByText("Read-only visitor", { exact: true })).toBeVisible();
+  await expect
+    .element(screen.getByText("All data is visible to visitors.", { exact: false }))
+    .toBeVisible();
+  await expect.element(screen.getByRole("button", { name: "Submit Put" })).toBeDisabled();
+  await screen.getByRole("button", { name: "Administrator sign in" }).click();
+  await screen.getByLabelText("Administrator password").fill("wrong");
   await userEvent.keyboard("{Enter}");
-  await expect.element(screen.getByRole("alert")).toHaveTextContent("密码错误，请重试");
-  await expect.element(screen.getByLabelText("管理员密码")).toHaveValue("");
-  await screen.getByLabelText("管理员密码").fill("secret");
-  await screen.getByRole("button", { name: "登录", exact: true }).click();
-  await expect.element(screen.getByText("管理员", { exact: true })).toBeVisible();
+  await expect
+    .element(screen.getByRole("alert"))
+    .toHaveTextContent("Sign in as administrator and operate from the same-origin page.");
+  await expect.element(screen.getByLabelText("Administrator password")).toHaveValue("");
+  await screen.getByLabelText("Administrator password").fill("secret");
+  await screen.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect.element(screen.getByText("Administrator", { exact: true })).toBeVisible();
   await expect.element(screen.getByRole("dialog")).not.toBeInTheDocument();
-  await screen.getByRole("button", { name: "注销", exact: true }).click();
-  await expect.element(screen.getByText("只读访客", { exact: true })).toBeVisible();
+  await screen.getByRole("button", { name: "Sign out", exact: true }).click();
+  await expect.element(screen.getByText("Read-only visitor", { exact: true })).toBeVisible();
 });
 
 test("unconfigured administrator and narrow screen", async () => {
@@ -37,12 +41,19 @@ test("unconfigured administrator and narrow screen", async () => {
   await page.viewport(390, 844);
   try {
     const { screen } = await renderConsole();
-    await expect.element(screen.getByText("管理员未配置")).toBeVisible();
-    await expect.element(screen.getByRole("button", { name: "管理员登录" })).toBeDisabled();
+    await expect.element(screen.getByText("Administrator not configured")).toBeVisible();
+    await expect
+      .element(screen.getByRole("button", { name: "Administrator sign in" }))
+      .toBeDisabled();
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
-    await screen.getByRole("button", { name: "打开导航" }).click();
-    await screen.getByRole("dialog").getByRole("link", { name: "架构与边界" }).click();
-    await expect.element(screen.getByRole("heading", { name: "架构与演示边界" })).toBeVisible();
+    await screen.getByRole("button", { name: "Open navigation" }).click();
+    await screen
+      .getByRole("dialog")
+      .getByRole("link", { name: "Architecture and boundaries" })
+      .click();
+    await expect
+      .element(screen.getByRole("heading", { name: "Architecture and demo boundaries" }))
+      .toBeVisible();
   } finally {
     await page.viewport(1280, 900);
   }
@@ -60,8 +71,8 @@ test("401 clears the administrator identity", async () => {
       <ExpiryProbe />
     </AppProviders>,
   );
-  await expect.element(screen.getByText("管理员", { exact: true })).toBeVisible();
+  await expect.element(screen.getByText("Administrator", { exact: true })).toBeVisible();
   api.setSession(guest);
   await screen.getByRole("button", { name: "模拟过期请求" }).click();
-  await expect.element(screen.getByText("只读访客", { exact: true })).toBeVisible();
+  await expect.element(screen.getByText("Read-only visitor", { exact: true })).toBeVisible();
 });

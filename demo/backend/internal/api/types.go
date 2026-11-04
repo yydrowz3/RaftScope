@@ -34,6 +34,27 @@ const (
 	InvalidArgument  ErrorCode = "INVALID_ARGUMENT"
 )
 
+// LocalizedMessage describes presentation without choosing a viewer language.
+// Params contain JSON strings or numbers, never translated prose.
+type LocalizedMessage struct {
+	Key    string         `json:"key"`
+	Params map[string]any `json:"params,omitempty"`
+}
+
+func CloneMessage(message *LocalizedMessage) *LocalizedMessage {
+	if message == nil {
+		return nil
+	}
+	result := *message
+	if message.Params != nil {
+		result.Params = make(map[string]any, len(message.Params))
+		for key, value := range message.Params {
+			result.Params[key] = value
+		}
+	}
+	return &result
+}
+
 type Error struct {
 	Code    ErrorCode `json:"code"`
 	Message string    `json:"message"`
@@ -155,15 +176,17 @@ type ScenarioRequest struct {
 }
 
 type ScenarioState struct {
-	RunID      *string        `json:"runId"`
-	ID         *ScenarioID    `json:"id"`
-	Name       string         `json:"name"`
-	Status     ScenarioStatus `json:"status"`
-	Step       string         `json:"step"`
-	StepIndex  int            `json:"stepIndex"`
-	TotalSteps int            `json:"totalSteps"`
-	Progress   float64        `json:"progress"`
-	Reason     *string        `json:"reason"`
+	StepMessage   *LocalizedMessage `json:"stepMessage,omitempty"`
+	ReasonMessage *LocalizedMessage `json:"reasonMessage,omitempty"`
+	RunID         *string           `json:"runId"`
+	ID            *ScenarioID       `json:"id"`
+	Name          string            `json:"name"`
+	Status        ScenarioStatus    `json:"status"`
+	Step          string            `json:"step"`
+	StepIndex     int               `json:"stepIndex"`
+	TotalSteps    int               `json:"totalSteps"`
+	Progress      float64           `json:"progress"`
+	Reason        *string           `json:"reason"`
 }
 
 type ClusterState struct {
@@ -193,12 +216,13 @@ const (
 )
 
 type Event struct {
-	ClusterID string    `json:"clusterId"`
-	Sequence  uint64    `json:"sequence"`
-	Time      time.Time `json:"time"`
-	NodeID    *NodeID   `json:"nodeId"` // nil for cluster-wide events; node 0 is valid.
-	Type      EventType `json:"type"`
-	Summary   string    `json:"summary"`
+	Message   *LocalizedMessage `json:"message,omitempty"`
+	ClusterID string            `json:"clusterId"`
+	Sequence  uint64            `json:"sequence"`
+	Time      time.Time         `json:"time"`
+	NodeID    *NodeID           `json:"nodeId"` // nil for cluster-wide events; node 0 is valid.
+	Type      EventType         `json:"type"`
+	Summary   string            `json:"summary"`
 }
 
 type SSEName string

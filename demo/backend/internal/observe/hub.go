@@ -69,9 +69,9 @@ func eventFrame(e api.Event) []byte {
 	data, _ := json.Marshal(e)
 	return []byte(fmt.Sprintf("event: event\nid: %s:%d\ndata: %s\n\n", e.ClusterID, e.Sequence, data))
 }
-func (h *Hub) add(events *[]api.Event, id *api.NodeID, kind api.EventType, summary string) {
+func (h *Hub) add(events *[]api.Event, id *api.NodeID, kind api.EventType, summary string, message *api.LocalizedMessage) {
 	h.sequence++
-	e := api.Event{ClusterID: h.state.ClusterID, Sequence: h.sequence, Time: time.Now().UTC(), NodeID: id, Type: kind, Summary: summary}
+	e := api.Event{ClusterID: h.state.ClusterID, Sequence: h.sequence, Time: time.Now().UTC(), NodeID: id, Type: kind, Summary: summary, Message: api.CloneMessage(message)}
 	if len(h.history) == HistoryLimit {
 		copy(h.history, h.history[1:])
 		h.history[len(h.history)-1] = e
@@ -95,7 +95,7 @@ func (h *Hub) refresh() {
 	}
 	events := make([]api.Event, 0)
 	if reset {
-		h.add(&events, nil, api.EventClusterReset, "集群已重置")
+		h.add(&events, nil, api.EventClusterReset, "集群已重置", &api.LocalizedMessage{Key: "backend.event.cluster-reset"})
 	}
 	for i, n := range next.Nodes {
 		id := n.ID
@@ -106,7 +106,7 @@ func (h *Hub) refresh() {
 				kind = api.EventNodeStopped
 				summary = fmt.Sprintf("节点 %d 已停止", id)
 			}
-			h.add(&events, &id, kind, summary)
+			h.add(&events, &id, kind, summary, &api.LocalizedMessage{Key: "backend.event." + string(kind), Params: map[string]any{"node": int(id)}})
 		}
 	}
 	kinds := map[raft.EventKind]api.EventType{raft.RoleChanged: api.EventRoleChanged, raft.LogAppended: api.EventLogAppended, raft.Committed: api.EventCommitted, raft.Applied: api.EventApplied, raft.SnapshotCreated: api.EventSnapshotCreated, raft.SnapshotInstalled: api.EventSnapshotInstalled}
@@ -116,10 +116,10 @@ func (h *Hub) refresh() {
 			continue
 		}
 		id := api.NodeID(e.NodeID)
-		h.add(&events, &id, kind, fmt.Sprintf("节点 %d %s，任期 %d，索引 %d", id, kind, e.Term, e.Index))
+		h.add(&events, &id, kind, fmt.Sprintf("节点 %d %s，任期 %d，索引 %d", id, kind, e.Term, e.Index), &api.LocalizedMessage{Key: "backend.event.raft", Params: map[string]any{"node": int(id), "eventType": string(kind), "term": e.Term, "index": e.Index}})
 	}
 	if previous.ClusterID == next.ClusterID && previous.Network.Links != next.Network.Links {
-		h.add(&events, nil, api.EventNetworkChanged, "网络连通矩阵已更新")
+		h.add(&events, nil, api.EventNetworkChanged, "网络连通矩阵已更新", &api.LocalizedMessage{Key: "backend.event.network-changed"})
 	}
 	seen := make(map[string]bool, len(previous.RecentOperations))
 	if !reset {
@@ -129,11 +129,11 @@ func (h *Hub) refresh() {
 	}
 	for _, o := range next.RecentOperations {
 		if !seen[o.RequestID] {
-			h.add(&events, nil, api.EventOperationFinished, "管理员 KV 请求已完成")
+			h.add(&events, nil, api.EventOperationFinished, "管理员 KV 请求已完成", &api.LocalizedMessage{Key: "backend.event.operation-finished"})
 		}
 	}
 	for _, event := range raw.ScenarioEvents {
-		h.add(&events, nil, event.Type, event.Summary)
+		h.add(&events, nil, event.Type, event.Summary, event.Message)
 	}
 	name := api.SSEState
 	if reset {

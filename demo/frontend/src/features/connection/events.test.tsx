@@ -22,7 +22,7 @@ test("first state, stale view, reconnect and reset are shared", async () => {
     stream().open();
     stream().send("state", clusterState());
   });
-  await expect.element(screen.getByText("实时连接", { exact: true })).toBeVisible();
+  await expect.element(screen.getByText("Live connection", { exact: true })).toBeVisible();
   await expect.element(screen.getByText("test-cluster", { exact: true })).toBeVisible();
   await act(() => {
     stream().send("event", clusterEvent(1));
@@ -30,13 +30,13 @@ test("first state, stale view, reconnect and reset are shared", async () => {
     stream().fail();
   });
   expect(useCluster.getState().events).toHaveLength(1);
-  await expect.element(screen.getByText("连接中断 · 数据已过期")).toBeVisible();
+  await expect.element(screen.getByText("Disconnected · stale data")).toBeVisible();
   await expect.element(screen.getByText("test-cluster", { exact: true })).toBeVisible();
   await act(() => {
     stream().open();
     stream().send("state", clusterState());
   });
-  await expect.element(screen.getByText("实时连接", { exact: true })).toBeVisible();
+  await expect.element(screen.getByText("Live connection", { exact: true })).toBeVisible();
   useCluster.getState().selectLog({ nodeId: 0, index: 2 });
   await act(() => stream().send("reset", clusterState("new-cluster")));
   expect(useCluster.getState().events).toHaveLength(0);
@@ -81,15 +81,17 @@ test("StrictMode cleanup, reference counting and live updates preserve login dra
   await screen.unmount();
   expect(source.closed).toBe(true);
   const app = await renderConsole();
-  await app.screen.getByRole("button", { name: "管理员登录" }).click();
-  await app.screen.getByLabelText("管理员密码").fill("draft-secret");
+  await app.screen.getByRole("button", { name: "Administrator sign in" }).click();
+  await app.screen.getByLabelText("Administrator password").fill("draft-secret");
   await act(() => {
     const state = clusterState();
     stream().send("state", state);
     stream().send("state", { ...state, network: { ...state.network, sent: 99 } });
   });
-  await expect.element(app.screen.getByLabelText("管理员密码")).toHaveValue("draft-secret");
-  await app.screen.getByRole("button", { name: "关闭登录" }).click();
+  await expect
+    .element(app.screen.getByLabelText("Administrator password"))
+    .toHaveValue("draft-secret");
+  await app.screen.getByRole("button", { name: "Close sign in" }).click();
 });
 
 test("five-node states and events validate membership and the complete matrix", async () => {
@@ -156,4 +158,35 @@ test("five-node states and events validate membership and the complete matrix", 
   expect(useCluster.getState().connection).toBe("live");
   expect(useCluster.getState().state?.nodes).toHaveLength(5);
   expect(useCluster.getState().events).toHaveLength(0);
+});
+
+test("localized descriptors preserve legacy payloads and reject malformed params", async () => {
+  await renderConsole();
+  await expect.poll(() => MockEventSource.instances.length).toBeGreaterThan(0);
+  await act(() => stream().send("state", clusterState()));
+  for (const message of [
+    null,
+    { key: 123 },
+    { key: "future.key", params: { nested: {} } },
+    { key: "future.key", params: [] },
+  ]) {
+    await act(() => stream().send("event", { ...clusterEvent(1), message }));
+    expect(useCluster.getState().events).toHaveLength(0);
+    expect(useCluster.getState().connection).toBe("reconnecting");
+    const previous = useCluster.getState().state;
+    await act(() =>
+      stream().send("state", {
+        ...clusterState(),
+        scenario: { ...clusterState().scenario, stepMessage: message },
+      }),
+    );
+    expect(useCluster.getState().state).toBe(previous);
+  }
+  await act(() =>
+    stream().send("event", {
+      ...clusterEvent(1),
+      message: { key: "future.key", params: { count: 2, value: "raw" } },
+    }),
+  );
+  expect(useCluster.getState().events).toHaveLength(1);
 });

@@ -52,3 +52,23 @@ func TestEventNodeZeroAndClusterEvent(t *testing.T) {
 		}
 	}
 }
+
+func TestLocalizedMessageCopyAndWireCompatibility(t *testing.T) {
+	original := &LocalizedMessage{Key: "backend.step.snapshot-batch", Params: map[string]any{"batch": 3, "version": "18446744073709551615"}}
+	copied := CloneMessage(original)
+	copied.Params["batch"] = 9
+	if original.Params["batch"] != 3 {
+		t.Fatal("message params alias")
+	}
+	encoded, err := json.Marshal(ScenarioState{Step: "legacy text", StepMessage: original})
+	if err != nil || !strings.Contains(string(encoded), `"step":"legacy text"`) || !strings.Contains(string(encoded), `"stepMessage":{"key":"backend.step.snapshot-batch"`) {
+		t.Fatalf("wire: %s %v", encoded, err)
+	}
+	var legacy ScenarioState
+	if err := json.Unmarshal([]byte(`{"step":"legacy text","status":"running"}`), &legacy); err != nil || legacy.StepMessage != nil {
+		t.Fatal(legacy, err)
+	}
+	if CloneMessage(nil) != nil {
+		t.Fatal("nil message")
+	}
+}

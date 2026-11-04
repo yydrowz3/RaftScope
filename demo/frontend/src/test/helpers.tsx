@@ -1,3 +1,4 @@
+import i18n from "@/i18n";
 import { mockStream } from "./stream";
 import "@/index.css";
 import { vi } from "vitest";
@@ -23,6 +24,7 @@ export function json(value: unknown, status = 200) {
   });
 }
 export function mockAPI(initial = guest) {
+  void i18n.changeLanguage("en");
   mockStream();
   let session = initial;
   const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {

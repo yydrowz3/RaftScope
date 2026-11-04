@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { useEffect, useRef, useState } from "react";
@@ -44,6 +45,7 @@ function Topology({
   links: NetworkMatrix;
   stale: boolean;
 }) {
+  const { t } = useTranslation();
   const pairs = nodePairs(nodes);
   const points = nodes.map((_, i) => {
     const angle = (2 * Math.PI * i) / nodes.length - Math.PI / 2;
@@ -63,7 +65,12 @@ function Topology({
         aria-labelledby="topology-title"
       >
         <title id="topology-title">
-          {nodes.length} 节点双向网络拓扑{stale ? "（数据已过期）" : ""}
+          {t(
+            stale
+              ? "Network topology of {{count}} nodes (stale data)"
+              : "Network topology of {{count}} nodes",
+            { count: nodes.length },
+          )}
         </title>
         <defs>
           <marker
@@ -100,7 +107,12 @@ function Topology({
                 markerStart="url(#link-arrow)"
                 markerEnd="url(#link-arrow)"
               />
-              <title>{`链路 ${a} ↔ ${b}：${connected ? "已连通" : "已断开"}`}</title>
+              <title>
+                {t(
+                  connected ? "Link {{a}} ↔ {{b}}: connected" : "Link {{a}} ↔ {{b}}: disconnected",
+                  { a, b },
+                )}
+              </title>
             </g>
           );
         })}
@@ -119,7 +131,7 @@ function Topology({
               {String(n.id).padStart(2, "0")}
             </text>
             <text textAnchor="middle" y="49" className="fill-muted-foreground text-[18px]">
-              {n.running ? roles[n.role] : "已停止"}
+              {n.running ? roles[n.role] : t("Stopped")}
             </text>
           </g>
         ))}
@@ -137,12 +149,13 @@ function Topology({
           <i className="mr-1.5 inline-block size-1.5 rounded-full bg-muted-foreground" />
           Follower
         </span>
-        <span>虚线 / 链路断开</span>
+        <span>{t("Dashed / disconnected link")}</span>
       </div>
     </div>
   );
 }
 export function ClusterPanel() {
+  const { t, i18n } = useTranslation();
   const state = useCluster((s) => s.state);
   const access = useAccess();
   const [confirm, setConfirm] = useState(false);
@@ -151,7 +164,7 @@ export function ClusterPanel() {
   const mutation = useMutation({
     mutationFn: async (action: Control) => {
       if (!access.authenticated || !access.live || (access.busy && action.kind !== "reset"))
-        throw new Error("当前身份或集群状态不允许操作");
+        throw new Error("Your session or cluster state does not allow this operation.");
       controller.current?.abort();
       const current = new AbortController();
       controller.current = current;
@@ -173,11 +186,14 @@ export function ClusterPanel() {
   return (
     <Panel
       id="cluster"
-      title="集群拓扑"
-      eyebrow="01 / CLUSTER"
+      title={t("Cluster topology")}
+      eyebrow={t("01 / CLUSTER")}
       aside={
         <Badge variant="outline" className="gap-1.5 font-mono text-[10px]">
-          {state?.nodes.filter((n) => n.running).length ?? "—"} / {state?.nodes.length ?? "—"} 在线
+          {t("{{online}} / {{total}} online", {
+            online: state?.nodes.filter((n) => n.running).length ?? "—",
+            total: state?.nodes.length ?? "—",
+          })}
         </Badge>
       }
     >
@@ -197,10 +213,10 @@ export function ClusterPanel() {
                   !n.running && "opacity-55",
                 )}
                 key={n.id}
-                aria-label={`节点 ${n.id}`}
+                aria-label={t("Node {{id}}", { id: n.id })}
               >
                 <div className="flex flex-wrap items-start justify-between gap-2">
-                  <h3>节点 {n.id}</h3>
+                  <h3>{t("Node {{id}}", { id: n.id })}</h3>
                   <span
                     className={cn(
                       "font-mono text-[9px]",
@@ -211,7 +227,9 @@ export function ClusterPanel() {
                           : "text-muted-foreground",
                     )}
                   >
-                    {n.running ? roles[n.role] : `已停止 · 上次 ${roles[n.role]}`}
+                    {n.running
+                      ? roles[n.role]
+                      : t("Stopped · last role {{role}}", { role: roles[n.role] })}
                   </span>
                 </div>
                 <dl>
@@ -220,43 +238,43 @@ export function ClusterPanel() {
                     <dd>{n.term}</dd>
                   </div>
                   <div>
-                    <dt>已提交</dt>
+                    <dt>{t("Committed")}</dt>
                     <dd>{n.commitIndex}</dd>
                   </div>
                   <div>
-                    <dt>已应用</dt>
+                    <dt>{t("Applied")}</dt>
                     <dd>{n.lastApplied}</dd>
                   </div>
                   <div>
-                    <dt>快照 / term</dt>
+                    <dt>{t("Snapshot / term")}</dt>
                     <dd>
                       {n.snapshotIndex} / {n.snapshotTerm}
                     </dd>
                   </div>
                   <div>
-                    <dt>状态字节</dt>
-                    <dd>{n.stateBytes.toLocaleString()}</dd>
+                    <dt>{t("State bytes")}</dt>
+                    <dd>{n.stateBytes.toLocaleString(i18n.language)}</dd>
                   </div>
                   <div>
-                    <dt>快照字节</dt>
-                    <dd>{n.snapshotBytes.toLocaleString()}</dd>
+                    <dt>{t("Snapshot bytes")}</dt>
+                    <dd>{n.snapshotBytes.toLocaleString(i18n.language)}</dd>
                   </div>
                 </dl>
                 <Button
                   variant="outline"
                   size="sm"
                   className="w-full text-xs"
-                  aria-label={`${n.running ? "停止" : "启动"}节点 ${n.id}`}
+                  aria-label={t(n.running ? "Stop node {{id}}" : "Start node {{id}}", { id: n.id })}
                   disabled={!access.canOperate || mutation.isPending}
                   onClick={() => mutation.mutate({ kind: n.running ? "stop" : "start", id: n.id })}
                 >
                   {n.running ? <Square /> : <Play />}
-                  {n.running ? "停止节点" : "启动节点"}
+                  {n.running ? t("Stop node") : t("Start node")}
                 </Button>
               </article>
             ))}
           </div>
-          <div className="flex flex-wrap gap-2 py-4" aria-label="链路控制">
+          <div className="flex flex-wrap gap-2 py-4" aria-label={t("Link controls")}>
             {nodePairs(state.nodes).map(([a, b]) => (
               <Button
                 key={`${a}-${b}`}
@@ -267,14 +285,19 @@ export function ClusterPanel() {
                 onClick={() => toggle(a, b)}
               >
                 <Unplug />
-                {state.network.links[a][b] ? "断开" : "恢复"}链路 {a} ↔ {b}
+                {t(
+                  state.network.links[a][b]
+                    ? "Disconnect link {{a}} ↔ {{b}}"
+                    : "Restore link {{a}} ↔ {{b}}",
+                  { a, b },
+                )}
               </Button>
             ))}
           </div>
         </>
       ) : (
         <div className="mb-4 flex min-h-44 items-center justify-center rounded-lg border border-dashed bg-muted/30 p-6 text-center text-xs text-muted-foreground">
-          等待实时集群状态
+          {t("Waiting for live cluster state")}
         </div>
       )}
       <div className="flex flex-wrap gap-2">
@@ -288,7 +311,7 @@ export function ClusterPanel() {
             })
           }
         >
-          恢复全部连通
+          {t("Restore all links")}
         </Button>
         <Dialog
           open={confirm}
@@ -302,55 +325,57 @@ export function ClusterPanel() {
           <DialogTrigger
             render={<Button variant="outline" disabled={!access.canReset || mutation.isPending} />}
           >
-            <RotateCcw />
-            重置集群
+            <RotateCcw /> {t("Reset cluster")}
           </DialogTrigger>
           <DialogContent
             showCloseButton={false}
             className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
           >
             <div className="flex items-center justify-between gap-4">
-              <DialogTitle>重置共享集群？</DialogTitle>
+              <DialogTitle>{t("Reset the shared cluster?")}</DialogTitle>
             </div>
             <DialogDescription>
-              此操作将清空 KV、日志和事件，所有访客都会看到新的集群。当前管理员会话保留。
+              {t(
+                "This clears KV data, logs and events for all visitors. Your administrator session is retained.",
+              )}
             </DialogDescription>
             {mutation.error && (
               <p role="alert" className="text-xs leading-6 text-destructive">
-                {errorMessage(mutation.error)}
+                {errorMessage(mutation.error, t)}
               </p>
             )}
             <div className="flex flex-wrap gap-2">
               <DialogClose render={<Button variant="outline" disabled={mutation.isPending} />}>
-                取消
+                {t("Cancel")}
               </DialogClose>
               <Button
                 variant="destructive"
                 disabled={!access.canReset || mutation.isPending}
                 onClick={() => mutation.mutate({ kind: "reset" })}
               >
-                {mutation.isPending ? "正在重置…" : "确认清空并重置"}
+                {mutation.isPending ? t("Resetting…") : t("Confirm clear and reset")}
               </Button>
             </div>
           </DialogContent>
         </Dialog>
       </div>
       <p className="mt-3 text-xs leading-6 text-muted-foreground">
-        {access.reason} 节点角色是本地认知，分区时可能出现多个 Leader。
+        {access.reason}{" "}
+        {t("Roles reflect each node's local view; a partition may show multiple Leaders.")}
       </p>
       {mutation.isPending && (
         <p role="status" className="mt-3 text-xs leading-6 text-primary">
-          正在操作，等待服务端状态确认…
+          {t("Waiting for server state confirmation…")}
         </p>
       )}
       {mutation.isSuccess && (
         <p role="status" className="mt-3 text-xs leading-6 text-primary">
-          操作已由服务端状态确认
+          {t("Operation confirmed by server state")}
         </p>
       )}
       {mutation.error && !confirm && (
         <p role="alert" className="text-xs leading-6 text-destructive">
-          {errorMessage(mutation.error)}
+          {errorMessage(mutation.error, t)}
         </p>
       )}
     </Panel>

@@ -45,20 +45,29 @@ test("navigates home and about under the Query root layout", async () => {
   await router.load();
   const screen = await render(<RouterProvider router={router} />);
 
-  await expect.element(screen.getByRole("heading", { name: "让共识看得见。" })).toBeVisible();
+  await expect.element(screen.getByRole("link", { name: "RaftScope", exact: true })).toBeVisible();
+  expect(document.title).toBe("RaftScope");
+  await expect
+    .element(screen.getByRole("heading", { name: "Make consensus visible." }))
+    .toBeVisible();
   const activePanels = () =>
-    document.querySelectorAll('nav[aria-label="面板导航"] a[data-status="active"]');
+    document.querySelectorAll('nav[aria-label="Panel navigation"] a[data-status="active"]');
   expect(activePanels()).toHaveLength(0);
-  await screen.getByRole("link", { name: "集群拓扑", exact: true }).click();
+  await screen.getByRole("link", { name: "Cluster topology", exact: true }).click();
   expect(router.state.location.hash).toBe("cluster");
   expect(activePanels()).toHaveLength(1);
-  expect(activePanels()[0].textContent).toBe("集群拓扑");
-  await screen.getByRole("link", { name: "架构与边界", exact: true }).click();
-  await expect.element(screen.getByRole("heading", { name: "架构与演示边界" })).toBeVisible();
+  expect(activePanels()[0].textContent?.trim()).toBe("Cluster topology");
+  await screen.getByRole("link", { name: "Architecture and boundaries", exact: true }).click();
+  await expect
+    .element(screen.getByRole("heading", { name: "Architecture and demo boundaries" }))
+    .toBeVisible();
   expect(router.state.location.pathname).toBe("/about");
+  expect(document.title).toBe("RaftScope");
 
-  await screen.getByRole("link", { name: "控制台", exact: true }).click();
-  await expect.element(screen.getByRole("heading", { name: "让共识看得见。" })).toBeVisible();
+  await screen.getByRole("link", { name: "Console", exact: true }).click();
+  await expect
+    .element(screen.getByRole("heading", { name: "Make consensus visible." }))
+    .toBeVisible();
   expect(router.state.location.pathname).toBe("/");
 
   router.history.push("/query-probe");

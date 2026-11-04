@@ -1,6 +1,6 @@
 # KVServer Web 前端
 
-Lab 3/4 Raft 与 KV 可视化演示控制台的前端工程。已完成支持深浅主题的中文控制台、管理员会话、SSE 集群状态、拓扑控制、版本 KV、复制日志与事件时间线。所有生产数据来自真实 Go 后端；四个预设演示已接入启动、进度、取消和失败恢复。
+Lab 3/4 Raft 与 KV 可视化演示控制台的前端工程。已完成支持深浅主题及英文、简体中文、日文的控制台、管理员会话、SSE 集群状态、拓扑控制、版本 KV、复制日志与事件时间线。所有生产数据来自真实 Go 后端；四个预设演示已接入启动、进度、取消和失败恢复。
 
 完整实施范围见 [实施计划](../docs/implementation-plan.md)。依赖版本以 [package.json](./package.json) 和 `pnpm-lock.yaml` 为准。
 
@@ -106,9 +106,18 @@ src/
 - Vite 和 TypeScript 都已配置 `@/` 指向 `src/`；组件生成规则见 `components.json`。
 - 文件路由插件负责生成路由树，并已启用自动代码分割；新增页面修改 `routes/`，不编辑生成文件。
 - UI 沿用 Base UI、shadcn `base-nova` 和 Tailwind CSS 4。布局、响应式、状态和控件样式直接写在组件的 `className` 中；复用 `cn` 与组件 variants。`index.css` 仅保留框架导入、主题变量和基础设置，不添加业务选择器或业务 `@apply` 样式集合。
-- 顶栏主题菜单提供浅色、深色和跟随系统，首次跟随系统。仅主题偏好持久化到 `raft-lab-theme`；存储被禁用时切换仍然生效。HTML 入口在应用模块加载前恢复主题，ThemeProvider 统一管理 `html.dark` 与 `color-scheme`，Portal 弹窗跟随主题。
+- 顶栏主题菜单提供浅色、深色和跟随系统，首次跟随系统。主题偏好持久化到 `raft-lab-theme`；存储被禁用时切换仍然生效。HTML 入口在应用模块加载前恢复主题，ThemeProvider 统一管理 `html.dark` 与 `color-scheme`，Portal 弹窗跟随主题。
 - 桌面侧栏在小于 768px 时变为 Sheet 导航；小于 1280px 时业务面板单列。日志表与时间线独立滚动，支持键盘焦点与减少动画偏好。主题切换保留表单、会话、Query 缓存和 SSE 连接。
 - 基础组件优先使用 `components/ui` 中的 shadcn 实现；拓扑 SVG 保留业务绘制。新增动态 Tailwind 状态使用完整类名映射，不拼接类名片段。
+
+## 国际化
+
+- 使用 `i18next` / `react-i18next`，三份词典在 `src/i18n/` 中随应用加载。固定文案以英文文本为 key；后端动态描述使用稳定的 `backend.*` key。默认及缺失翻译回退均为英文。
+- 顶栏提供 English、简体中文、日本語。首次默认英文，不检测浏览器语言；保存有效选择到 `raft-lab-language`，无效值回退英文，存储不可用时保留内存选择。同步更新 HTML `lang`、标题和 description。
+- 组件通过 `useTranslation()` 订阅语言变化。给 `localizedMessage` / `errorMessage` 显式传入当前 `t`，确保 React Compiler 的缓存会随语言变化失效。校验返回 key，在显示时翻译；不要把翻译后的消息存入表单、mutation 或集群 store。
+- 动态消息兼容接口中的原始文本，具体字段见[接口文档](../docs/api.md)。语言切换不重建 QueryClient、表单、会话或 EventSource；历史事件也立即重新翻译。KV 内容、版本号、节点和日志索引保持原值。
+- 新增文案时同时补齐三份词典；句子使用完整模板和插值。词典测试检查 key 和插值参数一致，后端契约测试检查所有 Go 消息 key 均存在三语翻译。
+- `e2e/i18n.spec.ts` 覆盖首次英文、选择恢复、存储失败及三语在 320/768/1440px 下的导航、页面和登录布局；组件测试覆盖动态步骤、失败原因、已有错误、校验与历史事件的切换，以及表单和 SSE 状态保留。
 
 ## 状态与通信分工
 

@@ -28,18 +28,18 @@ test("node zero, cluster events and type filters retain the shared cache", async
       summary: "cluster-network",
     });
   });
-  await screen.getByLabelText("节点筛选").selectOptions("0");
+  await screen.getByLabelText("Filter by node").selectOptions("0");
   await expect.element(screen.getByText("node-zero-commit", { exact: true })).toBeVisible();
   await expect.element(screen.getByText("node-one-role", { exact: true })).not.toBeInTheDocument();
-  await screen.getByLabelText("类型筛选").selectOptions("role-changed");
-  await expect.element(screen.getByText("当前筛选下没有事件")).toBeVisible();
+  await screen.getByLabelText("Filter by type").selectOptions("role-changed");
+  await expect.element(screen.getByText("No events match these filters")).toBeVisible();
   expect(useCluster.getState().events).toHaveLength(3);
-  await screen.getByLabelText("节点筛选").selectOptions("cluster");
-  await screen.getByLabelText("类型筛选").selectOptions("all");
+  await screen.getByLabelText("Filter by node").selectOptions("cluster");
+  await screen.getByLabelText("Filter by type").selectOptions("all");
   await expect.element(screen.getByText("cluster-network", { exact: true })).toBeVisible();
   await act(() => stream().send("reset", clusterState("new")));
-  await expect.element(screen.getByText("等待真实集群事件")).toBeVisible();
-  await expect.element(screen.getByLabelText("节点筛选")).toHaveValue("all");
+  await expect.element(screen.getByText("Waiting for real cluster events")).toBeVisible();
+  await expect.element(screen.getByLabelText("Filter by node")).toHaveValue("all");
 });
 test("paused autoscroll keeps receiving and trimming events", async () => {
   const screen = await loaded();
@@ -47,10 +47,10 @@ test("paused autoscroll keeps receiving and trimming events", async () => {
     for (let i = 1; i <= 80; i++) stream().send("event", clusterEvent(i));
   });
   const viewport = document.querySelector<HTMLDivElement>(
-    '[role="region"][aria-label="时间线滚动区域"]',
+    '[role="region"][aria-label="Timeline scroll area"]',
   )!;
   expect(viewport.scrollTop).toBeGreaterThan(0);
-  await screen.getByRole("button", { name: "暂停自动滚动" }).click();
+  await screen.getByRole("button", { name: "Pause auto-scroll" }).click();
   await act(() => {
     viewport.scrollTop = 0;
     stream().send("event", clusterEvent(81));
@@ -63,9 +63,13 @@ test("paused autoscroll keeps receiving and trimming events", async () => {
   expect(useCluster.getState().events).toHaveLength(500);
   expect(useCluster.getState().events[0].sequence).toBe(51);
   await expect
-    .element(screen.getByText("仅保留最近 500 条事件，更早事件已截断；暂停滚动不会保留过期事件。"))
+    .element(
+      screen.getByText(
+        "Only the latest 500 events are retained. Pausing scroll does not preserve older events.",
+      ),
+    )
     .toBeVisible();
-  await screen.getByRole("button", { name: "恢复自动滚动" }).click();
+  await screen.getByRole("button", { name: "Resume auto-scroll" }).click();
   expect(viewport.scrollTop).toBeGreaterThan(0);
 });
 
@@ -75,7 +79,7 @@ test("node four events can be selected from live membership", async () => {
     stream().send("event", { ...clusterEvent(1, "test-cluster", 4), summary: "node-four-commit" });
     stream().send("event", { ...clusterEvent(2, "test-cluster", 3), summary: "node-three-commit" });
   });
-  await screen.getByLabelText("节点筛选").selectOptions("4");
+  await screen.getByLabelText("Filter by node").selectOptions("4");
   await expect.element(screen.getByText("node-four-commit", { exact: true })).toBeVisible();
   await expect
     .element(screen.getByText("node-three-commit", { exact: true }))

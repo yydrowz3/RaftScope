@@ -25,21 +25,25 @@ test("global indices distinguish append, commit, apply and actual snapshots", as
   snapshot.logs = snapshot.logs.slice(2);
   const screen = await loaded(state);
   await expect
-    .element(screen.getByRole("button", { name: "节点 0 日志 1 已应用", exact: true }))
+    .element(screen.getByRole("button", { name: "Node 0 log 1: Applied", exact: true }))
     .toBeVisible();
   await expect
-    .element(screen.getByRole("button", { name: "节点 0 日志 2 已提交", exact: true }))
+    .element(screen.getByRole("button", { name: "Node 0 log 2: Committed", exact: true }))
     .toBeVisible();
   await expect
-    .element(screen.getByRole("button", { name: "节点 0 日志 3 未提交", exact: true }))
+    .element(screen.getByRole("button", { name: "Node 0 log 3: Uncommitted", exact: true }))
     .toBeVisible();
-  await expect.element(screen.getByText("快照边界 2", { exact: true })).toBeVisible();
-  expect(document.querySelectorAll('[aria-label="日志表滚动区域"] tbody tr')).toHaveLength(3);
-  await screen.getByRole("button", { name: "节点 0 日志 2 已提交", exact: true }).click();
-  await expect.element(screen.getByRole("region", { name: "已选日志" })).toBeVisible();
+  await expect.element(screen.getByText("Snapshot boundary 2", { exact: true })).toBeVisible();
+  expect(document.querySelectorAll('[aria-label="Log table scroll area"] tbody tr')).toHaveLength(
+    3,
+  );
+  await screen.getByRole("button", { name: "Node 0 log 2: Committed", exact: true }).click();
+  await expect.element(screen.getByRole("region", { name: "Selected log" })).toBeVisible();
   await act(() => stream().send("reset", clusterState("new")));
   expect(useCluster.getState().selectedLog).toBeNull();
-  await expect.element(screen.getByRole("region", { name: "已选日志" })).not.toBeInTheDocument();
+  await expect
+    .element(screen.getByRole("region", { name: "Selected log" }))
+    .not.toBeInTheDocument();
 });
 test("100-entry truncation, compaction selection cleanup and narrow layout", async () => {
   await page.viewport(390, 844);
@@ -55,14 +59,18 @@ test("100-entry truncation, compaction selection cleanup and narrow layout", asy
     const screen = await loaded(state);
     await expect
       .element(
-        screen.getByText("每节点仅展示最近 100 条日志；更早日志展示已截断，压缩以快照边界为准。"),
+        screen.getByText(
+          "Only the latest 100 logs per node are shown. Earlier display is truncated; compaction follows the snapshot boundary.",
+        ),
       )
       .toBeVisible();
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
     expect(
-      document.querySelectorAll('[aria-label="日志表滚动区域"] button[aria-label^="节点 0 日志"]'),
+      document.querySelectorAll(
+        '[aria-label="Log table scroll area"] button[aria-label^="Node 0 log"]',
+      ),
     ).toHaveLength(100);
-    const viewport = document.querySelector<HTMLElement>('[aria-label="日志表滚动区域"]')!;
+    const viewport = document.querySelector<HTMLElement>('[aria-label="Log table scroll area"]')!;
     expect(viewport.scrollWidth).toBeGreaterThan(viewport.clientWidth);
     expect(viewport.scrollHeight).toBeGreaterThan(viewport.clientHeight);
     viewport.scrollTop = viewport.scrollHeight;

@@ -33,7 +33,8 @@ function waitForState(
       finish(
         new ApiFailure({
           code: "TIMEOUT",
-          message: "控制请求已发送，但实时状态尚未确认；请观察集群状态",
+          message:
+            "The control request was sent, but live state is unconfirmed. Check the cluster state.",
         }),
       );
     const check = () => {
@@ -47,7 +48,12 @@ function waitForState(
         state.clusterId !== expected.clusterId &&
         (action.kind !== "reset" || state.clusterId !== initialId)
       ) {
-        finish(new ApiFailure({ code: "TIMEOUT", message: "集群已更换，请核对新集群状态" }));
+        finish(
+          new ApiFailure({
+            code: "TIMEOUT",
+            message: "The cluster changed. Check the new cluster state.",
+          }),
+        );
         return true;
       }
       return false;

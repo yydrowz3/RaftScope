@@ -30,24 +30,24 @@ test("create, read, explicit version fill and conditional update preserve drafts
     String(input).startsWith("/api/kv") ? json(success(version)) : original(input, init),
   );
   const screen = await loaded();
-  await screen.getByLabelText("键", { exact: true }).fill("hello");
-  await screen.getByLabelText("值", { exact: true }).fill("你好");
-  await screen.getByRole("button", { name: "提交 Put" }).click();
-  await expect.element(screen.getByText("Put 已提交并应用")).toBeVisible();
+  await screen.getByLabelText("Key", { exact: true }).fill("hello");
+  await screen.getByLabelText("Value", { exact: true }).fill("你好");
+  await screen.getByRole("button", { name: "Submit Put" }).click();
+  await expect.element(screen.getByText("Put committed and applied")).toBeVisible();
   expect(
     JSON.parse(String(api.fetcher.mock.calls.find(([url]) => String(url) === "/api/kv")?.[1]?.body))
       .version,
   ).toBe("0");
-  await screen.getByLabelText("值", { exact: true }).fill("用户正在编辑的草稿");
-  await screen.getByRole("button", { name: "Get 一致性读取" }).click();
-  await screen.getByRole("button", { name: "提交 Get" }).click();
-  await expect.element(screen.getByText("Get 已提交并应用")).toBeVisible();
-  await expect.element(screen.getByLabelText("预期版本")).toHaveValue("0");
-  await screen.getByRole("button", { name: "将读取版本填入表单" }).click();
-  await expect.element(screen.getByLabelText("预期版本")).toHaveValue("1");
-  await screen.getByRole("button", { name: "Put 条件写入" }).click();
+  await screen.getByLabelText("Value", { exact: true }).fill("用户正在编辑的草稿");
+  await screen.getByRole("button", { name: "Get consistent read" }).click();
+  await screen.getByRole("button", { name: "Submit Get" }).click();
+  await expect.element(screen.getByText("Get committed and applied")).toBeVisible();
+  await expect.element(screen.getByLabelText("Expected version")).toHaveValue("0");
+  await screen.getByRole("button", { name: "Use the read version in the form" }).click();
+  await expect.element(screen.getByLabelText("Expected version")).toHaveValue("1");
+  await screen.getByRole("button", { name: "Put conditional write" }).click();
   await expect
-    .element(screen.getByLabelText("值", { exact: true }))
+    .element(screen.getByLabelText("Value", { exact: true }))
     .toHaveValue("用户正在编辑的草稿");
   await act(() =>
     stream().send("state", {
@@ -56,10 +56,10 @@ test("create, read, explicit version fill and conditional update preserve drafts
     }),
   );
   await expect
-    .element(screen.getByLabelText("值", { exact: true }))
+    .element(screen.getByLabelText("Value", { exact: true }))
     .toHaveValue("用户正在编辑的草稿");
   version = "2";
-  await screen.getByRole("button", { name: "提交 Put" }).click();
+  await screen.getByRole("button", { name: "Submit Put" }).click();
   await expect.element(screen.getByText("request-2", { exact: false })).toBeVisible();
   const request = api.fetcher.mock.calls.filter(([url]) => String(url) === "/api/kv").at(-1);
   expect(JSON.parse(String(request?.[1]?.body)).version).toBe("1");
@@ -78,27 +78,29 @@ test("canonical uint64 versions and UTF-8 limits", async () => {
     String(input) === "/api/kv" ? json(success("18446744073709551615")) : original(input, init),
   );
   const screen = await loaded();
-  await screen.getByLabelText("键", { exact: true }).fill("hello");
-  await screen.getByLabelText("预期版本").fill("18446744073709551615");
-  await screen.getByRole("button", { name: "提交 Put" }).click();
-  await expect.element(screen.getByText("Put 已提交并应用")).toBeVisible();
+  await screen.getByLabelText("Key", { exact: true }).fill("hello");
+  await screen.getByLabelText("Expected version").fill("18446744073709551615");
+  await screen.getByRole("button", { name: "Submit Put" }).click();
+  await expect.element(screen.getByText("Put committed and applied")).toBeVisible();
   expect(
     JSON.parse(String(api.fetcher.mock.calls.find(([url]) => String(url) === "/api/kv")?.[1]?.body))
       .version,
   ).toBe("18446744073709551615");
-  await screen.getByLabelText("值", { exact: true }).fill("字".repeat(342));
-  await expect.element(screen.getByText("值最多 1024 UTF-8 字节")).toBeVisible();
-  await expect.element(screen.getByRole("button", { name: "提交 Put" })).toBeDisabled();
-  await screen.getByLabelText("值", { exact: true }).fill("");
-  await screen.getByLabelText("预期版本").fill("18446744073709551616");
-  await expect.element(screen.getByText("版本不能超过 18446744073709551615")).toBeVisible();
+  await screen.getByLabelText("Value", { exact: true }).fill("字".repeat(342));
+  await expect.element(screen.getByText("Values must not exceed 1024 UTF-8 bytes")).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: "Submit Put" })).toBeDisabled();
+  await screen.getByLabelText("Value", { exact: true }).fill("");
+  await screen.getByLabelText("Expected version").fill("18446744073709551616");
+  await expect
+    .element(screen.getByText("Version must not exceed 18446744073709551615"))
+    .toBeVisible();
 });
 for (const [code, label, status] of [
-  ["NO_KEY", "键不存在", 404],
-  ["VERSION_CONFLICT", "版本冲突", 409],
-  ["TIMEOUT", "请求超时", 504],
-  ["RATE_LIMITED", "请求限速", 429],
-  ["CAPACITY_EXCEEDED", "容量不足", 429],
+  ["NO_KEY", "Key not found", 404],
+  ["VERSION_CONFLICT", "Version conflict", 409],
+  ["TIMEOUT", "Request timed out", 504],
+  ["RATE_LIMITED", "Rate limited", 429],
+  ["CAPACITY_EXCEEDED", "Capacity exceeded", 429],
 ] as const) {
   test(`separate result: ${code}`, async () => {
     const api = mockAPI(admin),
@@ -109,8 +111,8 @@ for (const [code, label, status] of [
         : original(input, init),
     );
     const screen = await loaded();
-    await screen.getByLabelText("键", { exact: true }).fill("hello");
-    await screen.getByRole("button", { name: "提交 Put" }).click();
+    await screen.getByLabelText("Key", { exact: true }).fill("hello");
+    await screen.getByRole("button", { name: "Submit Put" }).click();
     await expect.element(screen.getByRole("alert").getByText(label, { exact: true })).toBeVisible();
     expect(
       api.fetcher.mock.calls.filter(([url]) => String(url).startsWith("/api/kv")),
@@ -128,25 +130,25 @@ test("unknown write offers a fresh read of the original key without rewriting", 
         : original(input, init),
   );
   const screen = await loaded();
-  await screen.getByLabelText("键", { exact: true }).fill("hello");
-  await screen.getByRole("button", { name: "提交 Put" }).click();
-  await expect.element(screen.getByText("写入结果未知", { exact: true })).toBeVisible();
-  await screen.getByLabelText("键", { exact: true }).fill("different-draft");
-  await screen.getByRole("button", { name: "重新读取核对" }).click();
-  await expect.element(screen.getByText("Get 已提交并应用")).toBeVisible();
+  await screen.getByLabelText("Key", { exact: true }).fill("hello");
+  await screen.getByRole("button", { name: "Submit Put" }).click();
+  await expect.element(screen.getByText("Write outcome unknown", { exact: true })).toBeVisible();
+  await screen.getByLabelText("Key", { exact: true }).fill("different-draft");
+  await screen.getByRole("button", { name: "Read again to verify" }).click();
+  await expect.element(screen.getByText("Get committed and applied")).toBeVisible();
   expect(api.fetcher.mock.calls.filter(([url]) => String(url) === "/api/kv")).toHaveLength(1);
   expect(api.fetcher.mock.calls.some(([url]) => String(url) === "/api/kv?key=hello")).toBe(true);
   await act(() => stream().send("reset", clusterState("new-cluster")));
-  await expect.element(screen.getByText("Get 已提交并应用")).not.toBeInTheDocument();
+  await expect.element(screen.getByText("Get committed and applied")).not.toBeInTheDocument();
 });
 test("401 clears identity; visitors observe history without issuing reads", async () => {
   const api = mockAPI(admin);
   const screen = await loaded();
   api.setSession(guest);
-  await screen.getByLabelText("键", { exact: true }).fill("hello");
-  await screen.getByRole("button", { name: "提交 Put" }).click();
-  await expect.element(screen.getByText("只读访客", { exact: true })).toBeVisible();
-  await expect.element(screen.getByRole("button", { name: "提交 Put" })).toBeDisabled();
+  await screen.getByLabelText("Key", { exact: true }).fill("hello");
+  await screen.getByRole("button", { name: "Submit Put" }).click();
+  await expect.element(screen.getByText("Read-only visitor", { exact: true })).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: "Submit Put" })).toBeDisabled();
   const state = clusterState();
   state.recentOperations = [
     {
@@ -177,9 +179,9 @@ test("a truncated success body preserves write uncertainty", async () => {
       : original(input, init),
   );
   const screen = await loaded();
-  await screen.getByLabelText("键", { exact: true }).fill("hello");
-  await screen.getByRole("button", { name: "提交 Put" }).click();
-  await expect.element(screen.getByText("写入结果未知", { exact: true })).toBeVisible();
-  await expect.element(screen.getByRole("button", { name: "重新读取核对" })).toBeVisible();
+  await screen.getByLabelText("Key", { exact: true }).fill("hello");
+  await screen.getByRole("button", { name: "Submit Put" }).click();
+  await expect.element(screen.getByText("Write outcome unknown", { exact: true })).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: "Read again to verify" })).toBeVisible();
   expect(api.fetcher.mock.calls.filter(([url]) => String(url) === "/api/kv")).toHaveLength(1);
 });

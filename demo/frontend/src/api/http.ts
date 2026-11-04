@@ -1,3 +1,4 @@
+import i18n from "@/i18n";
 import type { ApiError, ErrorCode } from "@/types/api";
 
 export class ApiFailure extends Error {
@@ -21,7 +22,10 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
     });
   } catch (error) {
     if (error instanceof Error && error.name === "AbortError") throw error;
-    throw new ApiFailure({ code: "NETWORK_ERROR", message: "连接中断，请检查网络后重试" });
+    throw new ApiFailure({
+      code: "NETWORK_ERROR",
+      message: "Connection lost. Check your network and try again.",
+    });
   }
   if (!response.ok) {
     let error: ApiError;
@@ -29,7 +33,7 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
       error = await response.json();
     } catch {
       throw new ApiFailure(
-        { code: "NETWORK_ERROR", message: `服务暂不可用（${response.status}）` },
+        { code: "NETWORK_ERROR", message: "Service unavailable ({{status}})" },
         response.status,
       );
     }
@@ -41,11 +45,16 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
     if (error instanceof Error && error.name === "AbortError") throw error;
     throw new ApiFailure({
       code: "NETWORK_ERROR",
-      message: "响应未能完整读取，请重新核对服务端结果",
+      message: "The response was incomplete. Verify the result on the server.",
     });
   }
 }
 
-export function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : "请求未完成，请稍后重试";
+export function errorMessage(error: unknown, t = i18n.t): string {
+  if (error instanceof ApiFailure) {
+    if (i18n.exists(error.message)) return t(error.message, { status: error.status });
+    if (i18n.exists(`errors.${error.code}`)) return t(`errors.${error.code}`);
+  }
+  if (error instanceof Error && i18n.exists(error.message)) return t(error.message);
+  return t("Request incomplete. Please try again later.");
 }

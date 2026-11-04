@@ -1,3 +1,5 @@
+import { localizedMessage } from "@/i18n";
+import { useTranslation } from "react-i18next";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Badge } from "@/components/ui/badge";
 import { memo, useEffect, useRef, useState } from "react";
@@ -8,6 +10,7 @@ import { useCluster } from "@/stores/cluster";
 import { eventLabels } from "./event-types";
 import type { ClusterEvent, EventType } from "@/types/api";
 export function TimelinePanel() {
+  const { t } = useTranslation();
   const state = useCluster((s) => s.state);
   const nodes = state?.nodes ?? [];
   const events = useCluster((s) => s.events);
@@ -26,43 +29,46 @@ export function TimelinePanel() {
   return (
     <Panel
       id="timeline"
-      title="事件时间线"
-      eyebrow="04 / TIMELINE"
+      title={t("Event timeline")}
+      eyebrow={t("04 / TIMELINE")}
       className="col-span-full"
       aside={
         <Badge variant="outline" className="gap-1.5 font-mono text-[10px]">
-          {filtered.length} / {events.length} 事件
+          {t("{{filtered}} / {{total}} events", {
+            filtered: filtered.length,
+            total: events.length,
+          })}
         </Badge>
       }
     >
       <div className="mb-4 flex flex-wrap items-end gap-3 [&_label]:grid [&_label]:min-w-32 [&_label]:gap-2 [&_label]:text-xs [&_label]:text-muted-foreground [&>button]:ml-auto">
         <label>
-          节点筛选
+          {t("Filter by node")}{" "}
           <NativeSelect
-            aria-label="节点筛选"
+            aria-label={t("Filter by node")}
             value={node}
             onChange={(e) => setNode(e.target.value)}
           >
-            <NativeSelectOption value="all">全部节点</NativeSelectOption>
-            <NativeSelectOption value="cluster">集群事件</NativeSelectOption>
+            <NativeSelectOption value="all">{t("All nodes")}</NativeSelectOption>
+            <NativeSelectOption value="cluster">{t("Cluster events")}</NativeSelectOption>
             {nodes.map(({ id }) => (
               <NativeSelectOption key={id} value={id}>
-                节点 {id}
+                {t("Node {{id}}", { id })}
               </NativeSelectOption>
             ))}
           </NativeSelect>
         </label>
         <label>
-          类型筛选
+          {t("Filter by type")}{" "}
           <NativeSelect
-            aria-label="类型筛选"
+            aria-label={t("Filter by type")}
             value={type}
             onChange={(e) => setType(e.target.value)}
           >
-            <NativeSelectOption value="all">全部类型</NativeSelectOption>
+            <NativeSelectOption value="all">{t("All types")}</NativeSelectOption>
             {Object.entries(eventLabels).map(([value, label]) => (
               <NativeSelectOption key={value} value={value}>
-                {label}
+                {t(label)}
               </NativeSelectOption>
             ))}
           </NativeSelect>
@@ -74,19 +80,19 @@ export function TimelinePanel() {
           onClick={() => setPaused((value) => !value)}
         >
           {paused ? <Play /> : <Pause />}
-          {paused ? "恢复自动滚动" : "暂停自动滚动"}
+          {paused ? t("Resume auto-scroll") : t("Pause auto-scroll")}
         </Button>
       </div>
       {paused && (
         <p className="mt-3 text-xs leading-6 text-muted-foreground">
-          已暂停自动滚动；事件仍在接收，缓存继续裁剪。
+          {t("Auto-scroll is paused; events are still received and history remains bounded.")}
         </p>
       )}
       <div
         className="h-[300px] overflow-auto border-t [overflow-anchor:none] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         ref={viewport}
         role="region"
-        aria-label="时间线滚动区域"
+        aria-label={t("Timeline scroll area")}
         tabIndex={0}
       >
         {filtered.length ? (
@@ -97,13 +103,17 @@ export function TimelinePanel() {
           </ol>
         ) : (
           <p className="py-5 text-xs leading-6 text-muted-foreground">
-            {events.length ? "当前筛选下没有事件" : "等待真实集群事件"}
+            {events.length
+              ? t("No events match these filters")
+              : t("Waiting for real cluster events")}
           </p>
         )}
       </div>
       {events.length >= 500 && (
         <p className="mt-3 text-xs leading-6 text-amber-800 dark:text-amber-300">
-          仅保留最近 500 条事件，更早事件已截断；暂停滚动不会保留过期事件。
+          {t(
+            "Only the latest 500 events are retained. Pausing scroll does not preserve older events.",
+          )}
         </p>
       )}
     </Panel>
@@ -113,22 +123,25 @@ export function TimelinePanel() {
 // Event objects remain stable as the bounded history advances. Keep existing
 // rows out of the render path when SSE appends or replays another event.
 const TimelineEvent = memo(function TimelineEvent({ event: e }: { event: ClusterEvent }) {
+  const { t, i18n } = useTranslation();
   return (
     <li>
       <div className="grid content-start gap-1 font-mono text-[10px] text-muted-foreground">
         <time dateTime={e.time}>
-          {new Date(e.time).toLocaleTimeString("zh-CN", { hour12: false })}
+          {new Date(e.time).toLocaleTimeString(i18n.language, { hour12: false })}
         </time>
         <span>#{e.sequence}</span>
       </div>
       <div className="min-w-0 [&>div]:flex [&>div]:flex-wrap [&>div]:gap-2 [&>p]:mt-1.5 [&>p]:text-xs [&>p]:leading-6 [&>p]:wrap-anywhere [&>p]:text-muted-foreground">
         <div>
-          <span className="text-xs font-medium">{eventLabels[e.type as EventType] ?? e.type}</span>
+          <span className="text-xs font-medium">
+            {t(eventLabels[e.type as EventType] ?? e.type)}
+          </span>
           <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
-            {e.nodeId === null ? "集群" : `节点 ${e.nodeId}`}
+            {e.nodeId === null ? t("Cluster") : t("Node {{id}}", { id: e.nodeId })}
           </span>
         </div>
-        <p>{e.summary}</p>
+        <p>{localizedMessage(e.message, e.summary, t)}</p>
       </div>
     </li>
   );
