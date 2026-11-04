@@ -11,7 +11,7 @@
 - `internal/codec` 使用标准库 gob，供持久化和 RPC 共用。`Encode/Decode` 返回错误，`Clone` 建立不共享可变引用的编码边界。
 - 放入接口字段（如 `core.LogEntry.Command`）的具体命令类型，必须由所属包在 `init()` 中调用 `codec.RegisterCommand(Command{})`。注册在进程初始化完成，不能放入节点构造或重启路径；命令字段必须导出且可序列化。未注册的接口载荷编码失败。
 
-RSM 与 KV 尚未实现。验证存储和编码：
+RSM 与集群组合尚待接入。验证存储和编码：
 
 ```bash
 go test -race ./internal/storage/... ./internal/codec/...
@@ -85,3 +85,13 @@ go vet ./...
 ```
 
 02 计划已完成独立 Raft 验证；正式 KV 的状态机、请求等待、快照内容与集群生命周期在 03 接入。当前运行入口仍只提供健康检查，不能通过业务 API 操作上述测试集群。
+
+## 版本 KV 状态机
+
+`internal/kv.Machine` 提取自课程 `src/kvraft1/server.go`，实现 core.StateMachine。Get/Put 的业务结果使用稳定 Code，不通过 Go error 表示版本冲突或无键；未知命令类型和损坏快照返回内部错误。新键仅 version=0 可创建，成功返回 version=1，匹配更新后递增；uint64 上限返回容量不足，不回绕。
+
+在每个副本的 Apply 中统一检查非空键、256/1024 UTF-8 字节、100 键与版本容量。失败不改变状态，容量满后仍能更新已有键。View 返回独立调试 map；正式 Get 后续通过 RSM/Raft。Snapshot/Restore 校验格式、容量与条目，损坏恢复不会覆盖原状态。
+
+```bash
+go test -race ./internal/kv/...
+```

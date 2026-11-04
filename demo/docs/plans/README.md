@@ -88,7 +88,7 @@ Validation:
 
 ### 03 RSM、KV 与集群
 
-- [ ] 03.1 带版本的 KV 状态机
+- [x] 03.1 带版本的 KV 状态机
 - [ ] 03.2 可取消的 RSM 提交
 - [ ] 03.3 集群生命周期与有期限客户端
 - [ ] 03.4 状态机快照与恢复
@@ -138,3 +138,4 @@ Validation:
 | 02.2 | `go test -race -timeout=90s ./internal/raft/...`；暂存审查与 `git diff --cached --check` | 通过；并发提案、命令/应用副本隔离、多数派提交、少数派冲突覆盖、当前任期空操作、commit 单调监控、容量拒绝/追赶/释放后恢复、单复制任务及阻塞应用 Stop |
 | 02.3 | `go test -race -timeout=90s ./internal/raft/...`；暂存审查与 `git diff --cached --check` | 通过；压缩边界及释放容量、快照字节隔离、实际 InstallSnapshot 与后续复制、过期拒绝、阻塞命令/连续快照应用顺序、匹配/冲突后缀处理、重启及固定初始快照恢复 |
 | 02.4 | `go test -race -timeout=90s ./internal/raft/...`；`go test -race -timeout=120s ./internal/raft/... -run '^TestFault' -count=5`；`go test -race -timeout=90s ./...`、`go vet ./...`；相对链接、课程代码隔离与暂存检查 | 全部通过；3 组新增组合各重复 5 次：分区/重启/快照及全体恢复、快照后 Leader 更替、成功旧任期响应迟到；夹具 seed 分实例记录，无课程 daemon 依赖 |
+| 03.1 | `go test -race ./internal/kv/...`；暂存审查与 `git diff --cached --check` | 通过；创建/更新/版本冲突/无键、UTF-8 字节边界、键数与版本上限、快照校验/往返、View 隔离及并发条件更新；无课程代码改动 |
