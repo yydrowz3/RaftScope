@@ -8,6 +8,8 @@ coverage/
 *.tsbuildinfo
 
 # Tool caches and browser artifacts
+__pycache__/
+*.py[cod]
 .tanstack/
 .vite/
 .vitest/

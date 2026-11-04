@@ -2,7 +2,9 @@
 
 前置：[06](./06-scenarios.md) 完成。阅读 [每步提交约定](./README.md)。本计划 4 步，每步验收后立即单独提交。
 
-目标：交付可重复构建、本地验证通过并具备 Render 部署配置的演示项目。交付截至本地验收与部署文档，不创建 Render 服务、不执行线上部署或上线验证，不要求线上 URL、Render 账号或远程流水线执行结果。
+范围修订（2026-11-04）：按用户要求取消 Docker 实现、镜像构建和容器验收；保留本地打包、CI、Render 原生 Go 部署配置与交付文档。原容器验收不再作为任何步骤的前置条件。
+
+目标：交付可重复构建、本地验证通过并具备 Render 原生 Go 部署配置的演示项目。交付截至本地验收与部署文档，不创建 Render 服务、不执行线上部署或上线验证，不要求线上 URL、Render 账号或远程流水线执行结果。
 
 ## 07.1 完整前后端测试
 
@@ -20,28 +22,29 @@
 ✅ test(e2e): verify admin viewer and recovery workflows
 ```
 
-## 07.2 容器与本地命令
+## 07.2 本地打包与命令
 
-- 创建 `demo/Dockerfile` 和 `.dockerignore`，前端构建使用 Node `20.19.2`、pnpm `12.16.1` 与 frozen lockfile，Go 构建使用执行时当前已验证的 Go 工具链精确版本并在文档记录。
-- 使用多阶段构建；最终镜像仅 Go 二进制和前端 dist，以非 root 运行，不包含源码、node_modules、浏览器或管理员密码。Go 使用无 CGO 构建，运行层提供正常启动所需系统文件。
+- 前端构建使用 Node `20.19.2`、pnpm `12.16.1` 与 frozen lockfile；后端使用已验证的 Go `1.27.3` 精确版本，在文档记录工具版本。
+- Go 使用无 CGO 构建，产物为可运行二进制和前端 dist；不打包源码、node_modules、浏览器或管理员密码。
 - Go 静态文件服务支持非 API 页面路径回退到 index.html，静态资源缺失返回 404；未知 API 不回退页面，`/healthz` 始终由后端处理。
-- 创建 Makefile，提供 dev/test/build/docker：dev 管理前后端进程并在退出时清理，test 包含后端、组件与 E2E，build 输出可运行文件和静态产物。
-- Docker 在运行时传入 PORT 和 ADMIN_PASSWORD；验证 SIGTERM、无多数派健康检查和进程重启后新 clusterId。
+- 创建 Makefile，提供 dev/test/build/smoke：dev 管理前后端进程并在退出时清理，test 包含后端、组件与 E2E，build 输出二进制和静态产物，smoke 验证本地打包结果。
+- 通过运行时环境变量传入 PORT、STATIC_DIR 和 ADMIN_PASSWORD；验证 SIGTERM、无多数派健康检查、进程重启后新 clusterId 和旧会话失效。
 
-验收：实际构建并运行容器，测试页面、`/about` 直接访问、登录、KV、SSE、健康检查与停止。若 Docker 不可用，保留本步待验收，在可用环境运行后再标记完成和提交。
+验收：`make -C demo build`、`make -C demo smoke` 和 `make -C demo test` 通过；在真实本地进程中测试页面、`/about` 直接访问、登录、KV、20 条 SSE、健康检查与停止，验证 dev 正常退出和启动失败后的进程清理。不要求容器或 Docker 工具。
 
 提交标题：
 
 ```text
-📦 build(demo): package the console and backend in one image
+📦 build(demo): package the console and backend for local runs
 ```
 
 ## 07.3 CI 与 Render Blueprint
 
 - 添加仅对演示、相关文档和构建配置变化触发的 CI；不把原课程所有实验构建混入演示流水线。
-- 流水线分后端 race、前端类型/构建、Vitest Chromium、E2E 与 Docker 冒烟检查，缓存键包含锁文件与工具版本。
+- 流水线分后端 race、前端类型/构建、Vitest Chromium、E2E 与本地构建产物冒烟检查，缓存键包含锁文件与工具版本。
 - CI 复现当前 Node/pnpm；全新 runner 按需安装浏览器与系统依赖，不改变本地安装。实际 Node 不兼容时按用户约定报告，再确定版本变更。
-- 仓库根目录创建 `render.yaml`：单个 web、runtime=docker、plan=free、单实例、dockerContext=demo、dockerfilePath=demo/Dockerfile、healthCheckPath=/healthz，不挂磁盘。
+- 仓库根目录创建 `render.yaml`：单个 web、`runtime: go`、`plan: free`、单实例、`healthCheckPath: /healthz`，不挂磁盘；显式声明原生构建与启动命令、STATIC_DIR，不配置容器字段。
+- 原生构建需明确提供和校验上述 Node/pnpm/Go 版本，先构建前端，再编译后端；运行时只启动 Go 服务。验证跨语言构建所需工具可用性，不假设原生环境自动包含全部工具。[Render Blueprint 官方字段](https://render.com/docs/blueprint-spec)
 - ADMIN_PASSWORD 为手工填写的非同步 secret，无默认值、不生成在前端；设置生产 Cookie 配置与 PORT 监听方式，关闭不必要的自动扩容。
 - 使用 Render Blueprint schema 或官方验证工具检查配置；记录实际验证方式，不把 YAML 可解析等同平台配置有效。
 
@@ -60,7 +63,7 @@
 - 交付检查清单记录实际命令、工具版本和本地测试结果，不包含密钥；明确 Render 上线与线上验证不在当前交付范围。
 - 核对 `src/` 未修改、没有课程模块 replace、没有构建产物/凭据进入 Git，全部子计划进度与实现匹配。
 
-验收：检查文档相对链接与命令，并引用此前通过的本地后端、前端、E2E、容器及配置验证记录。本步骤不重复运行未发生变化的全部重型测试；完成本地验收即可完成交付，不把未执行的 Render 上线或远程 CI 列为待完成步骤。
+验收：检查文档相对链接与命令，并引用此前通过的本地后端、前端、E2E、本地打包冒烟及配置验证记录。本步骤核对原生部署配置及说明与实际命令一致，不再要求 Docker 验证；不重复运行未发生变化的全部重型测试；完成本地验收即可完成交付，不把未执行的 Render 上线或远程 CI 列为待完成步骤。
 
 提交标题：
 

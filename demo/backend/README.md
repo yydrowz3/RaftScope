@@ -174,3 +174,9 @@ go mod verify
 
 
 管理员可依次 POST `/api/scenarios`，body 使用固定的演示 id；DELETE `/api/scenarios/current` 等待取消清理完成。GET `/api/state` 与 SSE 展示 runId、真实步骤/进度/失败原因。注销只撤销会话，不取消运行器；进程退出在关闭 Gate/observer 前取消并等待运行器。reset 先清理旧运行，再发布新 clusterId，旧能力 context 不可控制新代或写入其历史。
+
+## 同源静态页面与本地打包
+
+`STATIC_DIR` 为空时保持 API 开发模式。设置为前端构建目录后，启动时校验 `index.html`；Go 同源提供静态文件与客户端路由回退，缺失资源、目录列表及未知 API 不会返回首页。`/healthz` 始终独立于集群与静态页面。
+
+从仓库根目录执行 `make -C demo build` 输出无 CGO 的 `demo/build/demo` 与 `demo/build/web`，`make -C demo smoke` 验证页面、权限/KV、20 个真实 SSE、无多数派健康检查、SIGTERM 任务归零及新进程的 clusterId/会话清空。构建使用 Go 1.27.3；本地二进制已验证。Docker 实现和验收已按用户要求移除，CI / Render 原生部署配置仍待 07.3。

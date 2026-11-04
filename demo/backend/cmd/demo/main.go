@@ -29,6 +29,13 @@ func run(logger *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	var static http.Handler
+	if cfg.StaticDir != "" {
+		static, err = httpapi.StaticHandler(os.DirFS(cfg.StaticDir))
+		if err != nil {
+			return err
+		}
+	}
 	business, err := cluster.New(cluster.Config{})
 	if err != nil {
 		return err
@@ -38,7 +45,7 @@ func run(logger *slog.Logger) error {
 	defer observer.Close()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	handler := httpapi.NewHandler(httpapi.Options{Auth: cfg.Auth, Observer: observer, Cluster: business, Logger: logger})
+	handler := httpapi.NewHandler(httpapi.Options{Auth: cfg.Auth, Observer: observer, Cluster: business, Logger: logger, Static: static})
 	defer handler.Close()
 	server := &http.Server{
 		Addr:              cfg.Address,

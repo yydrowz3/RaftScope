@@ -13,8 +13,9 @@ import (
 )
 
 type Config struct {
-	Address string
-	Auth    auth.Config
+	Address   string
+	Auth      auth.Config
+	StaticDir string
 }
 
 // Load accepts an environment lookup so configuration is testable without
@@ -34,6 +35,7 @@ func Load(getenv func(string) string) (Config, error) {
 		return Config{}, fmt.Errorf("PORT must be a decimal integer between 1 and 65535")
 	}
 	cfg := Config{Address: net.JoinHostPort("0.0.0.0", strconv.Itoa(n)), Auth: auth.Config{Password: getenv("ADMIN_PASSWORD"), PublicOrigin: getenv("PUBLIC_ORIGIN")}}
+	cfg.StaticDir = getenv("STATIC_DIR")
 	local := getenv("ALLOW_INSECURE_HTTP")
 	if local != "" && local != "true" && local != "false" {
 		return Config{}, fmt.Errorf("ALLOW_INSECURE_HTTP must be true or false")

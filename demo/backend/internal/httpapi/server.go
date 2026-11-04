@@ -25,6 +25,7 @@ type Options struct {
 	Cluster  Business
 	KV       *admission.Executor
 	Logger   *slog.Logger
+	Static   http.Handler
 }
 type Server struct {
 	mux      *http.ServeMux
@@ -83,6 +84,9 @@ func NewHandler(options ...Options) *Server {
 		for _, pattern := range []string{"GET /api/kv", "PUT /api/kv", "POST /api/nodes/{id}/start", "POST /api/nodes/{id}/stop", "PUT /api/network", "POST /api/cluster/reset"} {
 			s.mux.Handle(pattern, s.admin(http.NotFoundHandler()))
 		}
+	}
+	if opts.Static != nil {
+		s.mux.Handle("/", opts.Static)
 	}
 	return s
 }

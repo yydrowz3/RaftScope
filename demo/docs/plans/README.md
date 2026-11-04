@@ -4,7 +4,9 @@
 
 子计划最初仅作为文档创建。用户指定某份子计划后，按该计划的步骤顺序执行，**每完成并验收一个步骤，就创建一次本地 Git 提交，再进入下一步**。不自动 push。
 
-当前共 8 份子计划、31 个步骤。交付范围截止于本地测试、容器验收、CI / Render 配置与部署文档；不执行最终 Render 上线或线上验证，也不以线上结果作为完成条件。
+当前共 8 份子计划、31 个步骤。交付范围截止于本地测试与打包验收、CI / Render 原生 Go 配置与部署文档；不执行最终 Render 上线或线上验证，也不以线上结果作为完成条件。
+
+范围修订（2026-11-04）：用户取消 Docker 实现和容器验收，移除相应构建配置、命令及冒烟分支；保留原生 Go 部署配置、CI 和交付文档要求。以下历史验证记录保留当时实际结果，旧的 Docker 阻塞不再生效。本次请求为计划修订与现状验收，未自动执行剩余 CI / Render 实现。
 
 ## 执行顺序
 
@@ -17,7 +19,7 @@
 | 04 | [HTTP、权限与观测](./04-api-auth-observe.md) | 可供前端连接的完整受控 API 与 SSE |
 | 05 | [可视化控制台](./05-frontend.md) | 管理员操作、访客观看的完整控制台 |
 | 06 | [预设演示流程](./06-scenarios.md) | 四个基于真实状态推进的可重复演示 |
-| 07 | [端到端测试与 Render 交付](./07-validation-deployment.md) | 本地测试、容器验收、CI / Render 配置与部署说明 |
+| 07 | [端到端测试与 Render 交付](./07-validation-deployment.md) | 本地测试与打包验收、CI / Render 原生 Go 配置与部署说明 |
 
 串行依赖为 `00 → 01 → 02 → 03 → 04 → 05 → 06 → 07`。不要提前执行后续子计划；只有用户明确指定的子计划属于本次执行范围。某个步骤的实现、验证与进度更新属于同一次提交，不把测试留到后面的单独补救提交。
 
@@ -118,7 +120,7 @@ Validation:
 ### 07 测试与部署
 
 - [x] 07.1 完整前后端测试
-- [ ] 07.2 容器与本地命令
+- [x] 07.2 本地打包与命令
 - [ ] 07.3 CI 与 Render Blueprint
 - [ ] 07.4 交付文档与本地验收
 
@@ -156,3 +158,19 @@ Validation:
 | 06.2 | `go test -race -timeout=180s ./internal/cluster/... -run TestFaultScenario -v`（分区/快照各重复 3 次）、相关 Cluster/HTTP/admission race 测试与 `go vet`；暂存审查 | 通过；少数派明确目标诊断追加但不提交、正常客户端多数派写入/恢复收敛；1 KiB 值按每批至多 24 次、最多 8 批且共享 5/s 准入，提前观察真实自动快照后停止；落后节点实际 SnapshotsInstalled > 0、后续写读和三副本索引一致；两种故障阶段取消均恢复控制 |
 | 06.3 | 后端 `go test -race -timeout=180s ./...`、`go vet ./...`、`go mod verify`、`go build`；前端 `pnpm build`、`pnpm test:browser --run --browser.headless`（34 测试）及修改文件 Oxlint/Oxfmt；真实 Chromium/Go 四流程、访客同步、取消与确认重置、390px/减少动画、运行中 SIGTERM；文档与暂存审查 | 全部通过；故障阶段超时/reset 恢复手动操作、旧 context 拒绝新代、注销不终止及退出取消；取消不清空共享速率预算，测试等待额度恢复后核对读取；运行中 SIGTERM 小于 1 秒，场景/请求/订阅均归零；07 与上线未执行 |
 | 07.1 | 后端 `go test -race -timeout=180s ./...`、`go vet ./...`、`go mod verify`；前端 frozen install、`pnpm build`、Vitest Chromium（33 测试）、`pnpm test:e2e --repeat-each=2`（4/4 通过）；修改文件 Oxlint/Oxfmt、暂存检查 | 通过；真实 Go/Vite 双 browser context 验证管理员/匿名权限、KV/冲突/Get、节点停启、四流程/取消、断线与跨集群重连/注销；20 条真实 SSE 全部接收操作、第 21 条 429、关闭归零；补充 retry:1000 提示并允许浏览器退避；无工具升级/浏览器重装、凭据/trace 未入库；Docker 尚不可用，07.2 尚未验收 |
+| 07.2（修订前记录） | `make -C demo build`、`make -C demo smoke`、完整串行 `make -C demo test`（后端 race/vet/verify、33 个组件测试、2 个 E2E）；dev 正常 SIGTERM/端口冲突清理、静态路由测试、`file`/`ldd`、Python 语法/文档链接/课程隔离检查；`make -C demo docker` | 本地验证通过，二进制为静态链接；页面/about/资源与 API 边界、登录/KV、20 SSE/第 21 条拒绝、无多数派 health、SIGTERM 与重启新集群/旧会话失效均通过；首轮并行开发验证期间 E2E 快照时间线断言超时，独立串行总入口复跑通过，未跳过用例；Docker 命令因 `docker: command not found` 失败（底层 exit 127），未运行容器，当时本步不勾选、不提交，07.3–07.4 未执行；该容器要求现已按用户指示移除 |
+| 2026-11-04 范围修订后复验 | `make -C demo build smoke`、`make -C demo test`；Node/pnpm/Go/Python 版本、Python 语法、文档相对链接、`git diff --check`、`src/` 隔离、交付文件存在性检查 | 通过：Go race/vet/模块校验、前端类型/构建、33 个组件测试、2 个真实 E2E、本地进程冒烟；Node 20.19.2 / pnpm 12.16.1 / Go 1.27.3 / Python 3.13.5。已移除未提交 Docker 草稿、Make 目标和脚本镜像分支；Vite 仍有既有未来 native loader 提示，未升级工具链。整体交付尚未完成，缺项见下表；本轮未创建新提交 |
+| 07.2 | 复用本会话已通过的 `make -C demo build smoke`、`make -C demo test`（33 组件 / 2 E2E）和 dev 清理验证；本轮 `make -C demo smoke`、代码/暂存审查与 `git diff --cached --check` | 通过；按用户要求提交本地打包实现与无 Docker 范围修订，未重复未变化的重型测试；无容器/CI/线上操作 |
+
+## 2026-11-04 范围修订时验收结论（历史）
+
+以下是前次现状验收快照；后续状态以进度勾选和新增验证记录为准。取消 Docker 后，本地应用功能与打包验证通过；CI、原生 Render 配置和最终交付文档仍属于当前计划。
+
+| 范围 | 当前证据与结论 |
+|---|---|
+| 00–06、07.1 | 已有步骤提交与验证记录；本轮完整测试入口回归通过 |
+| 07.2 本地打包与命令 | 工作区实现已具备，build/smoke/test 全部通过；原有 dev 正常退出/失败清理记录仍适用。尚未创建该步骤提交，故进度项保留未勾选 |
+| 07.3 CI / Render | `.github/workflows/` 中无工作流，根目录 `render.yaml` 不存在；原生跨语言构建配置及 Blueprint 校验尚未实施 |
+| 07.4 交付文档 | `demo/docs/deployment.md` 不存在；原生部署说明、最终文档状态清理与配置验收引用尚未收口 |
+
+本轮验收对象为基于 `913cb99` 的当前工作区：包含先前保留的本地打包实现与本次无 Docker 范围修订。没有创建远程服务、push 或线上部署；课程 `src/` 未修改。实际本地命令见[工程 README](../../README.md#统一本地命令)。
