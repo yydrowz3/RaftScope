@@ -660,3 +660,176 @@ select {
     grid-column: 1/-1;
   }
 }
+.topology {
+  position: relative;
+  border: 1px solid #29382e;
+  border-radius: 8px;
+  background:
+    radial-gradient(#344137 1px, transparent 1px) 0 0/18px 18px,
+    #141b16;
+  margin-bottom: 18px;
+}
+.topology svg {
+  display: block;
+  width: 100%;
+  max-height: 285px;
+}
+.network-link {
+  color: #668a73;
+}
+.network-link line {
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+.network-link text {
+  font:
+    9px ui-monospace,
+    monospace;
+  fill: #9cb4a4;
+}
+.network-link.broken {
+  color: #b48962;
+}
+.network-link.broken line {
+  stroke-dasharray: 5 5;
+}
+.network-link.broken text {
+  fill: #e7b78a;
+}
+.svg-node circle {
+  fill: #24372c;
+  stroke: #658870;
+  stroke-width: 1.5;
+}
+.svg-node.leader circle {
+  fill: #294d36;
+  stroke: #a2efbd;
+}
+.svg-node.candidate circle {
+  fill: #3e324d;
+  stroke: #c4aae4;
+}
+.svg-node .node-number {
+  fill: #e9f5ed;
+  font:
+    21px ui-monospace,
+    monospace;
+}
+.svg-node .node-label {
+  fill: #afc3b5;
+  font-size: 10px;
+}
+.stopped {
+  opacity: 0.55;
+}
+.stale-topology {
+  opacity: 0.65;
+}
+.topology-legend {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 0 12px 15px;
+  color: #9aafa1;
+  font-size: 9px;
+}
+.legend-dot {
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  margin-right: 5px;
+  background: #82958b;
+}
+.legend-dot.leader {
+  background: #a2efbd;
+}
+.legend-dot.candidate {
+  background: #c4aae4;
+}
+.node-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+}
+.node-card {
+  border: 1px solid #344339;
+  border-radius: 7px;
+  padding: 12px;
+  min-width: 0;
+}
+.node-card.leader {
+  border-top-color: #9fe8b9;
+}
+.node-card.candidate {
+  border-top-color: #b398d1;
+}
+.node-card-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.role-label {
+  font:
+    9px ui-monospace,
+    monospace;
+  color: #acb9b1;
+}
+.role-label.leader {
+  color: #a1efba;
+}
+.role-label.candidate {
+  color: #d0b6f0;
+}
+.node-card dl {
+  margin: 13px 0;
+  display: grid;
+  gap: 6px;
+  font-size: 10px;
+}
+.node-card dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 5px;
+}
+.node-card dt {
+  color: #92a096;
+}
+.node-card dd {
+  margin: 0;
+  font-family: ui-monospace, monospace;
+}
+.node-control {
+  width: 100%;
+  font-size: 10px;
+}
+.link-controls {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+  padding: 15px 0;
+}
+.control-status {
+  color: #b5dec3;
+  font-size: 11px;
+  line-height: 1.8;
+  margin-top: 10px;
+}
+@media (max-width: 480px) {
+  .node-grid {
+    grid-template-columns: 1fr;
+  }
+  .node-card dl {
+    grid-template-columns: 1fr 1fr;
+    gap: 6px 20px;
+  }
+  .node-card-heading {
+    align-items: center;
+  }
+  .node-control {
+    width: auto;
+  }
+}

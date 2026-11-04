@@ -1,3 +1,5 @@
+import { useCluster } from "@/stores/cluster";
+import { ClusterPanel } from "@/features/cluster/cluster-panel";
 import { ClusterSummary, ConnectionStatus, ResetNotice } from "@/features/connection/status";
 import { createFileRoute } from "@tanstack/react-router";
 import { Panel } from "@/components/console/panel";
@@ -5,6 +7,7 @@ import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/")({ component: Console });
 function Console() {
+  const generation = useCluster((s) => s.generation);
   return (
     <div className="console-page">
       <div className="page-heading">
@@ -24,23 +27,7 @@ function Console() {
       <ResetNotice />
       <ClusterSummary />
       <div className="console-grid">
-        <Panel
-          id="cluster"
-          title="集群拓扑"
-          eyebrow="01 / CLUSTER"
-          aside={<span className="badge">3 节点</span>}
-        >
-          <div className="empty-state">等待实时集群状态</div>
-          <div className="panel-actions">
-            <Button disabled variant="outline">
-              恢复全部连通
-            </Button>
-            <Button disabled variant="outline">
-              重置集群
-            </Button>
-          </div>
-          <p className="permission-note">管理操作需要管理员身份；集群状态由服务端确认。</p>
-        </Panel>
+        <ClusterPanel key={generation} />
         <Panel id="kv" title="KV 操作台" eyebrow="02 / KEY VALUE">
           <div className="empty-state">条件写入 · 一致性读取</div>
           <Button disabled variant="outline">
