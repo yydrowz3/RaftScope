@@ -1,3 +1,4 @@
+import { ClusterSummary, ConnectionStatus, ResetNotice } from "@/features/connection/status";
 import { createFileRoute } from "@tanstack/react-router";
 import { Panel } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
@@ -14,15 +15,14 @@ function Console() {
           </h1>
           <p>观察选举、日志复制与状态机，探索三个节点如何达成一致。</p>
         </div>
-        <div className="connection-chip">
-          <span className="dot neutral" />
-          尚未连接
-        </div>
+        <ConnectionStatus />
       </div>
       <div className="notice">
         <span>公开演示环境</span>
         所有数据对访客可见。平台重启会清空数据和登录会话，请勿输入私密信息。
       </div>
+      <ResetNotice />
+      <ClusterSummary />
       <div className="console-grid">
         <Panel
           id="cluster"

@@ -1,3 +1,4 @@
+import { mockStream } from "./stream";
 import "@/index.css";
 import { vi } from "vitest";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
@@ -22,6 +23,7 @@ export function json(value: unknown, status = 200) {
   });
 }
 export function mockAPI(initial = guest) {
+  mockStream();
   let session = initial;
   const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const path = String(input);

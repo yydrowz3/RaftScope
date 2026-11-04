@@ -603,3 +603,60 @@ select {
     scroll-behavior: auto !important;
   }
 }
+.summary-strip {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr) 1.5fr;
+  gap: 14px;
+  padding: 4px 0 25px;
+}
+.summary-strip > div {
+  border-right: 1px solid var(--border);
+  padding: 3px 15px;
+  min-width: 0;
+}
+.summary-strip > div:first-child {
+  padding-left: 0;
+}
+.summary-strip > div:last-child {
+  border-right: 0;
+}
+.summary-strip span {
+  display: block;
+  font-size: 10px;
+  color: #98a79d;
+  margin-bottom: 9px;
+}
+.summary-strip strong {
+  font-family: ui-monospace, monospace;
+  font-size: 25px;
+  font-weight: 450;
+}
+.summary-strip small {
+  font-size: 12px;
+  color: #83958a;
+}
+.cluster-id code {
+  font-size: 11px;
+  display: block;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+  padding-top: 5px;
+  color: #b7d4c1;
+}
+.is-stale {
+  color: #e5c390;
+  border-color: #635640;
+}
+@media (max-width: 700px) {
+  .summary-strip {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 15px 0;
+  }
+  .summary-strip > div:nth-child(odd) {
+    padding-left: 0;
+  }
+  .summary-strip > .cluster-id {
+    grid-column: 1/-1;
+  }
+}

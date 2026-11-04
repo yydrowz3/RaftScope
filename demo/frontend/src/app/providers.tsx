@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { MutationCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { acquireEvents } from "@/api/events";
 import { ApiFailure } from "@/api/http";
 import { sessionKey } from "@/features/auth/session";
 import type { SessionResponse } from "@/types/api";
@@ -27,6 +28,7 @@ export function AppProviders({ children }: { children: ReactNode }) {
   const [client] = useState(makeQueryClient);
   useEffect(() => {
     document.documentElement.classList.add("dark");
+    return acquireEvents();
   }, []);
   return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
 }

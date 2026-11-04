@@ -104,7 +104,7 @@ Validation:
 ### 05 前端
 
 - [x] 05.1 控制台布局与管理员会话
-- [ ] 05.2 SSE 状态与重连
+- [x] 05.2 SSE 状态与重连
 - [ ] 05.3 集群视图与控制
 - [ ] 05.4 KV 表单与请求结果
 - [ ] 05.5 日志与时间线
@@ -148,3 +148,4 @@ Validation:
 | 04.3 | `go test -race -timeout=90s ./internal/httpapi/... ./internal/cluster/...`、相关包 `go vet`；真实进程 `/healthz` 与 `/api/state` 冒烟；前端 `pnpm build`、代理配置 Oxlint/Oxfmt；暂存审查 | 全部通过；覆盖已实现路由/权限/输入/取消、真实写入丢响应的 WRITE_UNKNOWN、重置及无多数派健康检查；Vite 仅有既有未来 native loader 提示 |
 | 04.4 | `go test -race -timeout=120s ./...`、`go vet ./...`、`go mod verify`、`go build`；真实进程 20 条 SSE + 登录/KV/全节点停止后 health/SIGTERM；文档链接、`src/` 隔离与暂存检查 | 全部通过；可控时钟验证 5/s/突发 10、屏障验证 16 在途、共享额度/取消释放、8 KiB/非法 UTF-8、汇总资源与日志脱敏；SIGTERM 小于 1 秒退出，订阅/请求/集群请求均归零；未执行后续 05–07 或线上部署 |
 | 05.1 | 前端 `pnpm build`、`pnpm test:browser --run --browser.headless`（5 测试）；修改文件 Oxlint/Oxfmt；暂存审查 | 通过；覆盖中文深色布局、390px 窄屏、键盘登录/错误密码/注销、无密码与 401 会话失效；固定预优化依赖消除测试重载；Node 20 默认失败报告器有 Map.groupBy 兼容问题，诊断用 JSON reporter，最终正常入口通过，未升级工具链 |
+| 05.2 | 前端 `pnpm build`、`pnpm test:browser --run --browser.headless`（8 测试）；修改文件 Oxlint/Oxfmt；暂存审查 | 通过；单一 EventSource、StrictMode/引用释放、初始状态/重连/过期视图、跨集群 reset、500 事件裁剪/去重、共享概览与登录草稿稳定；生产只消费真实 SSE，未持久化集群状态 |
