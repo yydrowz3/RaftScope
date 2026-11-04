@@ -21,6 +21,7 @@ func (r *Raft) persistLocked() error {
 		r.fatalErr = fmt.Errorf("persist raft: %w", err)
 		r.stopped = true
 		r.cancel()
+		r.applyCond.Broadcast()
 		return r.fatalErr
 	}
 	r.store.Save(data, r.snapshot)

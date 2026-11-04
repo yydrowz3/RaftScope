@@ -17,11 +17,12 @@ import (
 )
 
 const (
-	NodeCount         = 3
-	HeartbeatInterval = 150 * time.Millisecond
-	ElectionMin       = 400 * time.Millisecond
-	ElectionMax       = 700 * time.Millisecond
-	rpcTimeout        = 300 * time.Millisecond
+	NodeCount          = 3
+	MaxRetainedEntries = 1024
+	HeartbeatInterval  = 150 * time.Millisecond
+	ElectionMin        = 400 * time.Millisecond
+	ElectionMax        = 700 * time.Millisecond
+	rpcTimeout         = 300 * time.Millisecond
 )
 
 var (
@@ -43,6 +44,9 @@ type EventKind string
 
 const (
 	RoleChanged EventKind = "role-changed"
+	LogAppended EventKind = "log-appended"
+	Committed   EventKind = "committed"
+	Applied     EventKind = "applied"
 )
 
 type Event struct {
@@ -84,6 +88,9 @@ type Raft struct {
 	commitIndex      int
 	delivered        int
 	lastApplied      int // Acknowledged by the state machine, not channel delivery.
+	nextIndex        [NodeCount]int
+	matchIndex       [NodeCount]int
+	applyCond        *sync.Cond
 	electionDeadline time.Time
 	nextHeartbeat    time.Time
 	votes            [NodeCount]bool
@@ -112,6 +119,7 @@ func New(cfg Config) (*Raft, error) {
 	r := &Raft{id: cfg.ID, store: cfg.Storage, applyCh: cfg.ApplyCh, random: random,
 		ctx: ctx, cancel: cancel, votedFor: -1, role: core.Follower,
 		log: []core.LogEntry{{Index: 0, Term: 0}}, events: make(chan Event, 128)}
+	r.applyCond = sync.NewCond(&r.mu)
 	state, snapshot := cfg.Storage.Load()
 	if err := r.restore(state, snapshot); err != nil {
 		cancel()
@@ -146,8 +154,9 @@ func (r *Raft) Run(peers [NodeCount]core.Peer, instanceID core.InstanceID) error
 	}
 	r.peers, r.instanceID, r.running = peers, instanceID, true
 	r.resetElectionLocked()
-	r.wg.Add(1 + 2*(NodeCount-1))
+	r.wg.Add(2 + 2*(NodeCount-1))
 	go r.ticker()
+	go r.applier()
 	for id := range NodeCount {
 		if id == int(r.id) {
 			continue
@@ -164,6 +173,7 @@ func (r *Raft) Stop() {
 	r.mu.Lock()
 	r.stopped = true
 	r.cancel()
+	r.applyCond.Broadcast()
 	r.mu.Unlock()
 	r.wg.Wait()
 	r.closeEvents.Do(func() { close(r.events) })
@@ -266,6 +276,20 @@ func (r *Raft) campaignLocked() {
 }
 func (r *Raft) leaderLocked() {
 	r.role = core.Leader
+	for id := range NodeCount {
+		r.nextIndex[id] = r.last() + 1
+		r.matchIndex[id] = 0
+	}
+	r.matchIndex[r.id] = r.last()
+	// The no-op follows the same capacity rule as every other proposal.
+	if len(r.log)-1 < MaxRetainedEntries {
+		r.log = append(r.log, core.LogEntry{Index: r.last() + 1, Term: r.term, Internal: true})
+		if r.persistLocked() != nil {
+			return
+		}
+		r.matchIndex[r.id] = r.last()
+		r.emitLocked(LogAppended, r.last())
+	}
 	r.emitLocked(RoleChanged, r.commitIndex)
 	r.heartbeatLocked()
 }

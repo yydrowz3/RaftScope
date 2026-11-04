@@ -2,8 +2,10 @@ package raft
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math/rand"
+	"sync"
 	"testing"
 	"time"
 
@@ -13,13 +15,17 @@ import (
 )
 
 type cluster struct {
-	t         *testing.T
-	net       *transport.Network
-	nodes     [NodeCount]*Raft
-	endpoints [NodeCount]*transport.Endpoint
-	stores    [NodeCount]*storage.Memory
-	apply     [NodeCount]chan core.ApplyMsg
-	seed      int64
+	t             *testing.T
+	net           *transport.Network
+	nodes         [NodeCount]*Raft
+	endpoints     [NodeCount]*transport.Endpoint
+	stores        [NodeCount]*storage.Memory
+	apply         [NodeCount]chan core.ApplyMsg
+	seed          int64
+	mu            sync.Mutex
+	history       [NodeCount]map[int]core.ApplyMsg
+	collectCancel [NodeCount]context.CancelFunc
+	collectWG     sync.WaitGroup
 }
 
 func newCluster(t *testing.T, seed int64) *cluster {
@@ -35,6 +41,12 @@ func newCluster(t *testing.T, seed int64) *cluster {
 				r.Stop()
 			}
 		}
+		for _, cancel := range c.collectCancel {
+			if cancel != nil {
+				cancel()
+			}
+		}
+		c.collectWG.Wait()
 		for _, e := range c.endpoints {
 			if e != nil {
 				e.Unregister()
@@ -65,6 +77,59 @@ func (c *cluster) prepare(id int) {
 		c.t.Fatal(err)
 	}
 	c.nodes[id], c.endpoints[id] = r, e
+	ctx, cancel := context.WithCancel(context.Background())
+	c.collectCancel[id] = cancel
+	ch := c.apply[id]
+	c.mu.Lock()
+	if c.history[id] == nil {
+		c.history[id] = make(map[int]core.ApplyMsg)
+	}
+	c.mu.Unlock()
+	c.collectWG.Add(1)
+	go func() {
+		defer c.collectWG.Done()
+		tick := time.NewTicker(2 * time.Millisecond)
+		defer tick.Stop()
+		previous := r.InitialSnapshot().Index
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-tick.C:
+				state := r.State()
+				if state.CommitIndex < previous || state.LastApplied > state.CommitIndex {
+					c.t.Errorf("node %d non-monotonic commit/application: previous=%d state=%+v", id, previous, state)
+					return
+				}
+				previous = state.CommitIndex
+			}
+		}
+	}()
+	c.collectWG.Add(1)
+	go func() {
+		defer c.collectWG.Done()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case msg := <-ch:
+				index := msg.CommandIndex
+				if msg.SnapshotValid {
+					index = msg.SnapshotIndex
+				}
+				if err := r.AckApplied(index); err != nil {
+					if !errors.Is(err, ErrStopped) {
+						c.t.Errorf("ack node %d index %d: %v", id, index, err)
+					}
+					continue
+				}
+				c.mu.Lock()
+				c.history[id][index] = msg
+				c.mu.Unlock()
+			}
+		}
+	}()
+
 }
 func (c *cluster) run(id int) {
 	c.t.Helper()
@@ -80,7 +145,11 @@ func (c *cluster) run(id int) {
 		c.t.Fatal(err)
 	}
 }
-func (c *cluster) stop(id int)    { c.nodes[id].Stop(); c.endpoints[id].Unregister() }
+func (c *cluster) stop(id int) {
+	c.nodes[id].Stop()
+	c.endpoints[id].Unregister()
+	c.collectCancel[id]()
+}
 func (c *cluster) restart(id int) { c.prepare(id); c.run(id) }
 func (c *cluster) isolate(id int) {
 	links := c.net.Snapshot().Links
@@ -174,4 +243,25 @@ func (c *cluster) leader(exclude ...int) int {
 		return leader >= 0
 	})
 	return leader
+}
+
+func (c *cluster) message(id, index int) (core.ApplyMsg, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	m, ok := c.history[id][index]
+	return m, ok
+}
+func (c *cluster) applied(index int, ids ...int) {
+	c.t.Helper()
+	waitFor(c.t, 5*time.Second, fmt.Sprintf("applied index %d on %v", index, ids), func() bool {
+		for _, id := range ids {
+			if c.nodes[id].State().LastApplied < index {
+				return false
+			}
+			if _, ok := c.message(id, index); !ok {
+				return false
+			}
+		}
+		return true
+	})
 }

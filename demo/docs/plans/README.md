@@ -82,7 +82,7 @@ Validation:
 ### 02 Raft
 
 - [x] 02.1 选举、持久化与可停止循环
-- [ ] 02.2 日志复制、提交与应用
+- [x] 02.2 日志复制、提交与应用
 - [ ] 02.3 快照压缩与安装
 - [ ] 02.4 故障与并发回归
 
@@ -135,3 +135,4 @@ Validation:
 | 01.2 | `go test -race ./internal/transport/...`；暂存审查与 `git diff --cached --check` | 通过；覆盖三类 RPC、嵌套命令/快照复制、返回值隔离、双向断连/恢复、在途响应断链、非法注册/矩阵/编码及并发拓扑切换和计数 |
 | 01.3 | `go test -race ./internal/storage/... ./internal/transport/...`、`go test -race ./...`、`go vet ./...`；相对链接、课程代码隔离和 `git diff --cached --check` | 通过；覆盖三类 RPC 前/中取消、父期限、源/目标注销并等待清理、编码中重启、迟到响应、旧句柄、并发关闭与注册/调用竞争、自调用及交付结果分类；在途任务归零，无固定睡眠断言 |
 | 02.1 | `go test -race -timeout=60s ./internal/raft/...`；暂存审查与 `git diff --cached --check` | 通过；选举、竞争、少数派、Leader 停止重选、term/vote/快照成对恢复、损坏拒绝启动、并发 Stop、队列有界；测试记录 seed，失败输出 term/日志/索引 |
+| 02.2 | `go test -race -timeout=90s ./internal/raft/...`；暂存审查与 `git diff --cached --check` | 通过；并发提案、命令/应用副本隔离、多数派提交、少数派冲突覆盖、当前任期空操作、commit 单调监控、容量拒绝/追赶/释放后恢复、单复制任务及阻塞应用 Stop |
