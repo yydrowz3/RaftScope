@@ -112,7 +112,7 @@ Validation:
 ### 06 演示流程
 
 - [x] 06.1 演示执行器、选举与故障切换
-- [ ] 06.2 分区与快照追赶
+- [x] 06.2 分区与快照追赶
 - [ ] 06.3 演示 UI 与取消恢复
 
 ### 07 测试与部署
@@ -153,3 +153,4 @@ Validation:
 | 05.4 | 前端 `pnpm build`、`pnpm test:browser --run --browser.headless`（21 测试）、修改文件 Oxlint/Oxfmt；暂存审查 | 通过；新建/Get/显式版本填写/条件更新、规范 uint64 字符串与中文字节边界、五类业务错误及 WRITE_UNKNOWN 核对、401/访客历史、SSE 下草稿稳定与 reset 清理；Put 响应丢失保守报告未知，不自动重写 |
 | 05.5 | 前端 `pnpm build`、`pnpm test:browser --run --browser.headless` 和 `pnpm test --run --browser.headless`（各 26 测试）；修改源码 Oxlint/Oxfmt；真实 Chromium/Go 联调与桌面/390px 截图、减少动画检查；文档链接、课程隔离与暂存审查 | 通过；日志全局对齐/三阶段/快照覆盖/100 条截断/选择清理；节点 0 与集群事件、类型筛选、暂停仍接收并裁剪到 500；补充成功响应体截断保留 WRITE_UNKNOWN 回归；真实管理员 KV 与访客共享结果、无页面错误；未执行 06–07、部署或完整 E2E 套件 |
 | 06.1 | `go test -race -timeout=90s ./internal/cluster/... ./internal/httpapi/... ./internal/observe/... ./internal/admission/...`、相关包 `go vet`；暂存审查 | 通过；真实选举/复制与故障切换、运行/集群 ID 隔离、后端控制互斥、共享额度不绕过、步骤超时、取消/reset 与任务归零、SSE 步骤/结束事件；分区与快照流程在 06.2 接入 |
+| 06.2 | `go test -race -timeout=180s ./internal/cluster/... -run TestFaultScenario -v`（分区/快照各重复 3 次）、相关 Cluster/HTTP/admission race 测试与 `go vet`；暂存审查 | 通过；少数派明确目标诊断追加但不提交、正常客户端多数派写入/恢复收敛；1 KiB 值按每批至多 24 次、最多 8 批且共享 5/s 准入，提前观察真实自动快照后停止；落后节点实际 SnapshotsInstalled > 0、后续写读和三副本索引一致；两种故障阶段取消均恢复控制 |

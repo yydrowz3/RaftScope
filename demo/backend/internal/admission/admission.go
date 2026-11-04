@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"kvserver-demo/internal/cluster"
+	"kvserver-demo/internal/core"
 	"kvserver-demo/internal/kv"
 )
 
@@ -75,6 +76,12 @@ func NewExecutor(target Backend, gate *Gate) *Executor {
 // Execute is the only business entry used by HTTP. Scenario runners must reuse
 // the same Executor, rather than call Cluster.Execute directly.
 func (e *Executor) Execute(ctx context.Context, command kv.Command) cluster.Outcome {
+	return e.execute(ctx, command, nil)
+}
+func (e *Executor) Diagnose(ctx context.Context, id core.NodeID, command kv.Command) cluster.Outcome {
+	return e.execute(ctx, command, &id)
+}
+func (e *Executor) execute(ctx context.Context, command kv.Command, diagnostic *core.NodeID) cluster.Outcome {
 	start := time.Now()
 	reject := func(code kv.Code) cluster.Outcome {
 		return cluster.Outcome{ClusterID: e.target.State().ClusterID, RequestID: rand.Text(), Time: start.UTC(), Command: command, Result: kv.Result{Code: code}, Duration: time.Since(start)}
@@ -92,6 +99,14 @@ func (e *Executor) Execute(ctx context.Context, command kv.Command) cluster.Outc
 		return reject(code)
 	}
 	defer release()
+	if diagnostic != nil {
+		if target, ok := e.target.(interface {
+			ExecuteAt(context.Context, core.NodeID, kv.Command) cluster.Outcome
+		}); ok {
+			return target.ExecuteAt(ctx, *diagnostic, command)
+		}
+		return reject(kv.InvalidArgument)
+	}
 	return e.target.Execute(ctx, command)
 }
 func (e *Executor) Close()      { e.gate.Close() }

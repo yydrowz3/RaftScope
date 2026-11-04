@@ -85,7 +85,7 @@ func (c *Cluster) scenarioEventLocked(kind api.EventType, summary string) {
 	}
 }
 func (c *Cluster) StartScenario(id api.ScenarioID, executor ScenarioExecutor) (api.ScenarioState, error) {
-	if (id != api.ElectionReplication && id != api.LeaderFailover) || executor == nil {
+	if (id != api.ElectionReplication && id != api.LeaderFailover && id != api.NetworkPartition && id != api.SnapshotCatchup) || executor == nil {
 		return api.ScenarioState{}, ErrInvalidScenario
 	}
 	c.lifecycle.Lock()
@@ -118,6 +118,12 @@ func (c *Cluster) StartScenario(id api.ScenarioID, executor ScenarioExecutor) (a
 	total := 3
 	if id == api.LeaderFailover {
 		total = 7
+	}
+	if id == api.NetworkPartition {
+		total = 6
+	}
+	if id == api.SnapshotCatchup {
+		total = 13
 	}
 	c.scenario = api.ScenarioState{RunID: &r.id, ID: &id, Name: ScenarioNames[id], Status: api.ScenarioRunning, Step: "准备新集群", TotalSteps: total}
 	c.scenarioEventLocked(api.EventScenarioStep, "演示开始："+ScenarioNames[id])
@@ -249,6 +255,10 @@ func (c *Cluster) runScenario(r *scenarioRun, id api.ScenarioID) {
 		err = c.electionScenario(r)
 	case api.LeaderFailover:
 		err = c.failoverScenario(r)
+	case api.NetworkPartition:
+		err = c.partitionScenario(r)
+	case api.SnapshotCatchup:
+		err = c.snapshotScenario(r)
 	}
 	cleanup := c.cleanupScenario(r)
 	c.mu.Lock()

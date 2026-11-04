@@ -190,3 +190,88 @@ func TestStepTimeoutAndSharedAdmission(t *testing.T) {
 		}
 	}
 }
+
+func TestFaultScenariosRepeated(t *testing.T) {
+	for _, id := range []api.ScenarioID{api.NetworkPartition, api.SnapshotCatchup} {
+		t.Run(string(id), func(t *testing.T) {
+			c, e := scenarioCluster(t, cluster.Config{Seed: 2026110406})
+			for repeat := 0; repeat < 3; repeat++ {
+				if _, err := c.StartScenario(id, e); err != nil {
+					t.Fatal(repeat, err)
+				}
+				await(t, 65*time.Second, func() bool { return terminal(c.Scenario()) })
+				state := c.Scenario()
+				if state.Status != api.ScenarioCompleted || state.Progress != 1 || state.StepIndex != state.TotalSteps {
+					t.Fatalf("repeat %d: %+v reason=%v", repeat, state, state.Reason)
+				}
+				if id == api.SnapshotCatchup {
+					installed := uint64(0)
+					for _, n := range c.Stats().Nodes {
+						installed += n.RSM.SnapshotsInstalled
+					}
+					if installed == 0 {
+						t.Fatal("did not observe InstallSnapshot")
+					}
+					for _, n := range c.State().Nodes {
+						v := n.KV["demo-snapshot"]
+						if !n.Running || v.Value != "快照后的新写入" || v.Version < 25 {
+							t.Fatal("invalid snapshot recovery", n)
+						}
+					}
+				} else {
+					for _, n := range c.State().Nodes {
+						if n.KV["demo-partition"].Version != 2 || n.KV["demo-partition"].Value != "多数派继续服务" {
+							t.Fatal(n)
+						}
+					}
+				}
+				if c.Stats().ScenarioTasks != 0 || e.Active() != 0 {
+					t.Fatal("scenario leaked work")
+				}
+			}
+		})
+	}
+}
+func TestFaultScenarioCancellationRestoresControls(t *testing.T) {
+	for _, id := range []api.ScenarioID{api.NetworkPartition, api.SnapshotCatchup} {
+		t.Run(string(id), func(t *testing.T) {
+			c, e := scenarioCluster(t, cluster.Config{Seed: 2026110407})
+			if _, err := c.StartScenario(id, e); err != nil {
+				t.Fatal(err)
+			}
+			await(t, 5*time.Second, func() bool {
+				state := c.State()
+				if id == api.NetworkPartition {
+					return !state.Network.Links[0][1] || !state.Network.Links[0][2] || !state.Network.Links[1][2]
+				}
+				for _, n := range state.Nodes {
+					if !n.Running {
+						return true
+					}
+				}
+				return false
+			})
+			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			defer cancel()
+			if state, err := c.CancelScenario(ctx); err != nil || state.Status != api.ScenarioCancelled {
+				t.Fatal(state, err)
+			}
+			state := c.State()
+			for _, row := range state.Network.Links {
+				for _, connected := range row {
+					if !connected {
+						t.Fatal("network not restored")
+					}
+				}
+			}
+			for _, n := range state.Nodes {
+				if !n.Running {
+					t.Fatal("node not restored")
+				}
+			}
+			if err := c.StopNode(2); err != nil {
+				t.Fatal("manual control not released", err)
+			}
+		})
+	}
+}

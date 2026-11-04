@@ -16,6 +16,7 @@ import (
 	"kvserver-demo/internal/kv"
 	"kvserver-demo/internal/node"
 	"kvserver-demo/internal/raft"
+	"kvserver-demo/internal/rsm"
 	"kvserver-demo/internal/storage"
 	"kvserver-demo/internal/transport"
 )
@@ -149,6 +150,18 @@ func (t target) Call(ctx context.Context, id core.NodeID, command kv.Command) (k
 	return result, nil
 }
 func (c *Cluster) Execute(ctx context.Context, command kv.Command) Outcome {
+	return c.execute(ctx, command, nil)
+}
+
+// ExecuteAt is restricted to the current scenario capability and makes exactly
+// one bounded submission to the selected node. It is not an HTTP read route.
+func (c *Cluster) ExecuteAt(ctx context.Context, id core.NodeID, command kv.Command) Outcome {
+	if owner, _ := ctx.Value(scenarioKey{}).(*scenarioRun); owner == nil {
+		return Outcome{Result: kv.Result{Code: ScenarioBusy}}
+	}
+	return c.execute(ctx, command, &id)
+}
+func (c *Cluster) execute(ctx context.Context, command kv.Command, diagnostic *core.NodeID) Outcome {
 	start := time.Now()
 	outcome := Outcome{RequestID: rand.Text(), Time: start.UTC(), Command: command}
 	c.mu.RLock()
@@ -182,7 +195,20 @@ func (c *Cluster) Execute(ctx context.Context, command kv.Command) Outcome {
 	if g.ctx.Err() != nil {
 		cancel()
 	}
-	outcome.Result = g.client.Do(scoped, command)
+	if diagnostic == nil {
+		outcome.Result = g.client.Do(scoped, command)
+	} else {
+		single, cancel := context.WithTimeout(scoped, client.AttemptTimeout)
+		result, err := (target{g: g}).Call(single, *diagnostic, command)
+		cancel()
+		if err == nil {
+			outcome.Result = result
+		} else if command.Operation == kv.Put && rsm.MayHaveExecuted(err) {
+			outcome.Result = kv.Result{Code: client.WriteUnknown}
+		} else {
+			outcome.Result = kv.Result{Code: client.Timeout}
+		}
+	}
 	outcome.Duration = time.Since(start)
 	c.mu.RLock()
 	if c.current == g && !g.retiring && !c.closed {
