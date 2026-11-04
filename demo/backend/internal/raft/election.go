@@ -38,7 +38,7 @@ func (r *Raft) RequestVote(ctx context.Context, args core.RequestVoteArgs) (core
 }
 
 func (r *Raft) voteWorker(id int) {
-	defer r.wg.Done()
+	defer r.workerDone()
 	for {
 		select {
 		case <-r.ctx.Done():

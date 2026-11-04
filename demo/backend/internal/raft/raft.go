@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"math/rand"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"kvserver-demo/internal/core"
@@ -75,6 +76,7 @@ type Raft struct {
 	ctx         context.Context
 	cancel      context.CancelFunc
 	wg          sync.WaitGroup
+	activeTasks atomic.Int32
 	closeEvents sync.Once
 	running     bool
 	stopped     bool
@@ -157,6 +159,7 @@ func (r *Raft) Run(peers [NodeCount]core.Peer, instanceID core.InstanceID) error
 	r.peers, r.instanceID, r.running = peers, instanceID, true
 	r.resetElectionLocked()
 	r.wg.Add(2 + 2*(NodeCount-1))
+	r.activeTasks.Store(2 + 2*(NodeCount-1))
 	go r.ticker()
 	go r.applier()
 	for id := range NodeCount {
@@ -304,7 +307,7 @@ func (r *Raft) heartbeatLocked() {
 	}
 }
 func (r *Raft) ticker() {
-	defer r.wg.Done()
+	defer r.workerDone()
 	tick := time.NewTicker(10 * time.Millisecond)
 	defer tick.Stop()
 	for {
@@ -326,3 +329,8 @@ func (r *Raft) ticker() {
 		}
 	}
 }
+
+// ActiveTasks counts owned ticker, vote, replication and apply workers. Stop
+// joins them; callers can verify a retired incarnation has no remaining work.
+func (r *Raft) ActiveTasks() int { return int(r.activeTasks.Load()) }
+func (r *Raft) workerDone()      { r.activeTasks.Add(-1); r.wg.Done() }

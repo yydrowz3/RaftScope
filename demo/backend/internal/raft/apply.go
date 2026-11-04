@@ -29,7 +29,7 @@ func (r *Raft) AckApplied(index int) error {
 }
 
 func (r *Raft) applier() {
-	defer r.wg.Done()
+	defer r.workerDone()
 	for {
 		r.mu.Lock()
 		for !r.stopped && r.pendingSnapshot == nil && r.delivered >= r.commitIndex {

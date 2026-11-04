@@ -11,7 +11,7 @@
 - `internal/codec` 使用标准库 gob，供持久化和 RPC 共用。`Encode/Decode` 返回错误，`Clone` 建立不共享可变引用的编码边界。
 - 放入接口字段（如 `core.LogEntry.Command`）的具体命令类型，必须由所属包在 `init()` 中调用 `codec.RegisterCommand(Command{})`。注册在进程初始化完成，不能放入节点构造或重启路径；命令字段必须导出且可序列化。未注册的接口载荷编码失败。
 
-RSM 与集群组合尚待接入。验证存储和编码：
+存储与编码可独立验证：
 
 ```bash
 go test -race ./internal/storage/... ./internal/codec/...
@@ -84,7 +84,7 @@ go test -race -timeout=90s ./...
 go vet ./...
 ```
 
-02 计划已完成独立 Raft 验证；正式 KV 的状态机、请求等待、快照内容与集群生命周期在 03 接入。当前运行入口仍只提供健康检查，不能通过业务 API 操作上述测试集群。
+Raft 已与正式 KV 状态机、请求等待、状态机快照和集群生命周期组合。当前运行入口仍只提供健康检查；核心可通过 Go 接口和集成测试操作，HTTP 业务路由在 04 接入。
 
 ## 版本 KV 状态机
 
@@ -127,3 +127,15 @@ go test -race -timeout=60s ./internal/node/... ./internal/client/... ./internal/
 ```bash
 go test -race -timeout=90s ./internal/rsm/... ./internal/cluster/...
 ```
+
+## 一致性与资源回收验证
+
+[架构说明](../docs/architecture.md)记录实际数据流、锁/事件边界、快照与代际恢复语义。测试使用 Porcupine v1.0.3 的非确定版本 KV 模型；结果未知写入保留为可能执行的待决操作，检查超时不视为通过。Raft/RSM 活跃任务、等待者、节点请求与网络调用具有独立计数；三节点稳定任务基线为 24，停止和退役代归零。
+
+```bash
+go test -race -timeout=120s ./...
+go vet ./...
+go mod verify
+```
+
+已覆盖并发/分区/重启/快照历史、已应用写入丢响应与超时后继续提交，以及连续 50 次节点停启和 20 次集群重置。未将课程测试、业务 HTTP/SSE 或前端接入计入本阶段完成范围。

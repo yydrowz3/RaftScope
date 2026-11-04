@@ -25,6 +25,7 @@ type Config struct {
 type Stats struct {
 	Stopped        bool
 	ActiveRequests int
+	RaftTasks      int
 	RSM            rsm.Stats
 }
 type Node struct {
@@ -119,7 +120,7 @@ func (n *Node) Stats() Stats {
 	n.mu.Lock()
 	stopped, active := n.stopped, n.active
 	n.mu.Unlock()
-	return Stats{Stopped: stopped, ActiveRequests: active, RSM: n.rm.Stats()}
+	return Stats{Stopped: stopped, ActiveRequests: active, RSM: n.rm.Stats(), RaftTasks: n.rf.ActiveTasks()}
 }
 func (n *Node) Err() error {
 	if err := n.rm.Err(); err != nil {

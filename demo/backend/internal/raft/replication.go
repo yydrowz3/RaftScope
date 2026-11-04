@@ -150,7 +150,7 @@ func (r *Raft) advanceCommitLocked() {
 }
 
 func (r *Raft) replicationWorker(id int) {
-	defer r.wg.Done()
+	defer r.workerDone()
 	for {
 		select {
 		case <-r.ctx.Done():
