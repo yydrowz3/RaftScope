@@ -1,6 +1,6 @@
 # 演示后端架构
 
-本文记录 06 完成后的实际演示实现。外部数据格式见 [API 契约](./api.md)，包入口与验证命令见 [后端 README](../backend/README.md)。启动入口已提供管理员会话、HTTP 业务接口和 SSE；前端控制台与四个预设演示已接入。
+本文记录最终可部署交付的实际演示实现。外部数据格式见 [API 契约](./api.md)，包入口与验证命令见 [后端 README](../backend/README.md)。启动入口已提供管理员会话、HTTP 业务接口和 SSE；前端控制台与四个预设演示已接入。
 
 ## 依赖与数据流
 
@@ -71,7 +71,7 @@ WRITE_UNKNOWN 操作完整保留，模型允许其未执行或执行一次。记
 
 ## HTTP 权限与准入
 
-`ADMIN_PASSWORD` 仅从运行时读取。认证管理器保存固定长度 SHA-256 摘要，以常量时间比较密码；随机会话令牌仅以摘要存入内存，绝对过期为 8 小时。会话查询公开；正式 Get、Put、节点、网络、重置和预留演示路由均由服务端鉴权。变更接口必须匹配 Origin；默认 Cookie 为 Secure、HttpOnly、SameSite=Strict，本地 HTTP 需显式启用 `ALLOW_INSECURE_HTTP=true`。TLS 代理使用明确的 `PUBLIC_ORIGIN`，X-Forwarded-For 仅沿配置的信任代理链解析。
+`ADMIN_PASSWORD` 仅从运行时读取。认证管理器保存固定长度 SHA-256 摘要，以常量时间比较密码；随机会话令牌仅以摘要存入内存，绝对过期为 8 小时。会话查询公开；正式 Get、Put、节点、网络、重置和演示路由均由服务端鉴权。变更接口必须匹配 Origin；默认 Cookie 为 Secure、HttpOnly、SameSite=Strict，本地 HTTP 需显式启用 `ALLOW_INSECURE_HTTP=true`。TLS 代理使用明确的 `PUBLIC_ORIGIN`，X-Forwarded-For 仅沿配置的信任代理链解析。
 
 HTTP → `admission.Executor` → Cluster → Client → RSM/Raft → KV。Executor 使用共用 Gate 执行每秒 5 次、突发 10 次与 16 个在途操作限制；演示执行器复用 `httpapi.Options.KV` / `Server.KV` 的同一实例。取消和结束通过幂等 release 归还额度；准入拒绝不会提交日志或进入已执行业务历史。容量检查仍由每个 KV 状态机应用点执行，不能用 HTTP 校验替代副本校验。
 
@@ -81,7 +81,7 @@ HTTP → `admission.Executor` → Cluster → Client → RSM/Raft → KV。Execu
 
 单一 Hub 每 200ms 调用 Cluster.Observation，按代际复制节点状态并消费各节点最多 128 条非阻塞 Raft 提示。Hub 锁只串行化采集与广播，不包含网络写入；状态与事件编码时算法锁均已释放。节点生命周期、网络和完成请求通过前后快照比较产生事件；HTTP 控制操作串行化到采集完成，避免连续手动操作漏过中间状态。
 
-Hub 保留最近 500 条事件、每节点最近 100 条日志、最近 20 条业务操作和 idle 演示状态。Raft 提示队列溢出时允许丢弃提示，完整状态持续反映实际索引。公开状态和 SSE 不提交 Raft 日志；测试同时检查停止节点和正常运行集群的日志索引。JSON 状态返回独立副本。
+Hub 保留最近 500 条事件、每节点最近 100 条日志、最近 20 条业务操作和当前演示运行状态。Raft 提示队列溢出时允许丢弃提示，完整状态持续反映实际索引。公开状态和 SSE 不提交 Raft 日志；测试同时检查停止节点和正常运行集群的日志索引。JSON 状态返回独立副本。
 
 SSE 首先发送 state 和保留历史，随后接收每 200ms 的状态/事件批次，每 15 秒发送注释心跳。每个订阅队列容量 8，满时停止投递并关闭；对应连接额度保留至 HTTP handler 真正退出，防止慢连接通过队列淘汰绕过 20 个连接上限。每次 socket 写入期限为 2 秒。重置清空历史和序号，丢弃旧队列并发送 reset，再结束旧订阅；浏览器重连恢复新代状态。
 
@@ -118,3 +118,11 @@ Cluster 最多持有一个 scenarioRun。启动在 lifecycle → control 的顺�
 取消、步骤超时和内部错误都先恢复全连通与运行器停止的节点，保留已提交数据；清理结束才释放控制权。lifecycle 串行化 start/cancel/reset/close，reset/close 等待旧运行器退出后才能更换或退役 generation。取消不会重置共享速率桶，随后手动 KV 仍可能暂时限流。注销只影响管理员会话。服务器关闭先拒绝 HTTP 准入、取消并等待运行器，再关闭 KV Gate、SSE/observer 与集群；不保留进程内数据。
 
 前端演示命令由 Query mutation 管理，响应只用于确认 HTTP 请求，运行状态始终来自 Zustand 中的 SSE 快照。访客看到四个禁用入口和相同进度；运行/清理时禁用手动控制，保留取消和确认重置。About 与 README 说明单进程、内存 RPC 模拟网络及数据清空边界。
+
+## 页面打包与部署边界
+
+Go 进程从 `STATIC_DIR` 读取前端 index.html；设置目录但缺少首页会在启动阶段报错。普通页面路由回退到首页，资源路径和未知 API 不会回退，健康路由始终由后端处理。运行产物是无 CGO 的二进制与前端 dist；开发模式的 Vite 仅做代理与前端开发。
+
+原生 Render Blueprint 使用单实例、无磁盘、关闭自动部署；构建与启动脚本独立，启动由 exec 替换 shell 为唯一 Go 进程。TLS 由平台终止，应用使用明确的 HTTPS PUBLIC_ORIGIN（默认取平台外部 URL）校验同源，而不信任任意请求头。多个独立服务实例会拥有不同内存集群，因此不配置扩容。
+
+Docker 和 CI 工作流由用户取消；原生构建、生产启动语义及 Blueprint schema 只在本地验收，未声称线上部署已完成。具体操作、冷启动/重启的数据丢失与回退语义见[部署文档](./deployment.md)，证据见[交付验收](./acceptance.md)。

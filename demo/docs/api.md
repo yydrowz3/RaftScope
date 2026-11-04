@@ -164,3 +164,9 @@ data: {"clusterId":"cluster-example","sequence":1,"time":"2026-11-04T00:00:00Z",
 - Cookie 与 HTTP 同源；SSE 集群状态只进入 Zustand，会话及 HTTP 操作状态由 Query 管理。
 
 SSE 的 state/reset 帧附带 `retry: 1000` 重连间隔提示；浏览器仍可因离线等原因退避。集群重置会发送完整 reset 帧并关闭旧订阅，自动重连后取得最新完整状态。
+
+## 静态页面与运行时配置
+
+设置 `STATIC_DIR` 后，Go 同源提供前端页面；`/about` 等客户端路由可直接访问，缺失静态资源和未知 `/api` 路径返回 404，不返回首页。`/healthz` 始终走独立后端路由。未设置 STATIC_DIR 时仍提供 API，可供 Vite 代理使用。
+
+PORT、管理员密码、生产 PUBLIC_ORIGIN / Secure Cookie 与反向代理配置见[部署文档](./deployment.md#配置与运行时变量)。本地 HTTP 与生产 HTTPS 启动方式不同，不在前端保存密码或 Cookie 内容。

@@ -122,7 +122,7 @@ Validation:
 - [x] 07.1 完整前后端测试
 - [x] 07.2 本地打包与命令
 - [x] 07.3 Render Blueprint（CI 工作流已取消）
-- [ ] 07.4 交付文档与本地验收
+- [x] 07.4 交付文档与本地验收
 
 ## 验证记录
 
@@ -161,8 +161,8 @@ Validation:
 | 07.2（修订前记录） | `make -C demo build`、`make -C demo smoke`、完整串行 `make -C demo test`（后端 race/vet/verify、33 个组件测试、2 个 E2E）；dev 正常 SIGTERM/端口冲突清理、静态路由测试、`file`/`ldd`、Python 语法/文档链接/课程隔离检查；`make -C demo docker` | 本地验证通过，二进制为静态链接；页面/about/资源与 API 边界、登录/KV、20 SSE/第 21 条拒绝、无多数派 health、SIGTERM 与重启新集群/旧会话失效均通过；首轮并行开发验证期间 E2E 快照时间线断言超时，独立串行总入口复跑通过，未跳过用例；Docker 命令因 `docker: command not found` 失败（底层 exit 127），未运行容器，当时本步不勾选、不提交，07.3–07.4 未执行；该容器要求现已按用户指示移除 |
 | 2026-11-04 范围修订后复验 | `make -C demo build smoke`、`make -C demo test`；Node/pnpm/Go/Python 版本、Python 语法、文档相对链接、`git diff --check`、`src/` 隔离、交付文件存在性检查 | 通过：Go race/vet/模块校验、前端类型/构建、33 个组件测试、2 个真实 E2E、本地进程冒烟；Node 20.19.2 / pnpm 12.16.1 / Go 1.27.3 / Python 3.13.5。已移除未提交 Docker 草稿、Make 目标和脚本镜像分支；Vite 仍有既有未来 native loader 提示，未升级工具链。整体交付尚未完成，缺项见下表；本轮未创建新提交 |
 | 07.2 | 复用本会话已通过的 `make -C demo build smoke`、`make -C demo test`（33 组件 / 2 E2E）和 dev 清理验证；本轮 `make -C demo smoke`、代码/暂存审查与 `git diff --cached --check` | 通过；按用户要求提交本地打包实现与无 Docker 范围修订，未重复未变化的重型测试；无容器/CI/线上操作 |
-
 | 07.3 | `make -C demo validate-render`（官方 2020-12 JSON Schema + Ajv 5.0.0 CLI / ajv-formats 2.1.1）；`make -C demo render-build smoke`；Shell 语法/版本拒绝；真实生产启动命令的 HTTPS Origin/Secure Cookie/KV/跨源拒绝/SIGTERM；暂存审查 | 通过；Schema SHA-256 `8a3fb8da6b4f55fe686fbefa790e011d3dd7895f013f355953c572a21ab6494a`；精确 Node/pnpm/Go 检查与本地构建通过。Render 新环境的隔离工具安装分支和平台实际运行未执行；Go 使用 GOTOOLCHAIN 选择构建版本。CI 按用户指示取消，无工作流/远程运行，不创建 Render 服务 |
+| 07.4 | 最终 deployment/acceptance/README/architecture/api 文档；18 份 Markdown 的 81 个相对链接/锚点、21 个 Shell 示例，Python/Shell 语法、Make 命令、暂存审查；自 00.1 之前基线检查 src、模块依赖与产物/环境文件；引用已通过测试和 07.3 构建/启动/schema 记录 | 通过；本次仅文档收口，未重复未变化的重型测试。已验证可执行源码为 `622106c7177c3e48fc884e5faee99331b0de95fc`；可部署交付完成。Docker/CI 工作流已取消，未 push、未创建 Render 服务、未上线 |
 
 ## 2026-11-04 范围修订时验收结论（历史）
 
@@ -176,3 +176,9 @@ Validation:
 | 07.4 交付文档 | `demo/docs/deployment.md` 不存在；原生部署说明、最终文档状态清理与配置验收引用尚未收口 |
 
 本轮验收对象为基于 `913cb99` 的当前工作区：包含先前保留的本地打包实现与本次无 Docker 范围修订。没有创建远程服务、push 或线上部署；课程 `src/` 未修改。实际本地命令见[工程 README](../../README.md#统一本地命令)。
+
+## 最终交付结论
+
+**可部署交付完成。** 00–07 的 31 个步骤已按修订范围验收并提交；07.3 保留原生 Render Blueprint，CI 工作流和 Docker 均按用户要求取消。07.2 提交为 `2f2bee5`，07.3 为 `622106c`；07.4 的实际提交通过 Git 历史 `Plan-Step: 07.4` 定位。
+
+已验证的最新可执行源码/构建配置为 `622106c7177c3e48fc884e5faee99331b0de95fc`；最终文档未改变运行源码。完整命令、工具版本和本地结果见[交付验收](../acceptance.md)，交互启动见[工程说明](../../README.md#统一本地命令)，后续用户自行部署见[部署文档](../deployment.md)。未 push、未创建 Render 服务、未执行线上验证。

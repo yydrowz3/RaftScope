@@ -24,9 +24,9 @@ Lab 3/4 Raft 与 KV 可视化演示控制台的前端工程。已完成中文深
 
 ## 环境与启动
 
-沿用当前 **Node.js `20.19.2` 和 pnpm `12.16.1`**。先使用当前环境执行开发、构建与测试；只有实际运行出现 Node 兼容性错误时，再说明错误并提示更新，不仅凭依赖的 `engines` 声明要求提前升级。这一约定不表示所有构建和测试流程已经验证通过。
+沿用当前 **Node.js `20.19.2` 和 pnpm `12.16.1`**。先使用当前环境执行开发、构建与测试；只有实际运行出现 Node 兼容性错误时，再说明错误并提示更新，不仅凭依赖的 `engines` 声明要求提前升级。已验证结果与已知诊断限制见[验收清单](../docs/acceptance.md)。
 
-`packageManager` 已固定为 `pnpm@12.16.1`；CI 与原生部署构建应使用相同版本。
+`packageManager` 已固定为 `pnpm@12.16.1`；本地与原生部署构建使用相同版本。CI 工作流已按用户要求取消。
 
 从仓库根目录执行：
 
@@ -39,7 +39,9 @@ pnpm dev
 访问终端显示的 Vite 开发地址。`/api` 已代理至 `http://127.0.0.1:8080`，保留原始 Host 与 Origin，SSE 可直接流式转发。后端在 `../backend` 启动：
 
 ```bash
-ADMIN_PASSWORD=本地测试密码 ALLOW_INSECURE_HTTP=true PUBLIC_ORIGIN=http://localhost:5173 go run ./cmd/demo
+read -rs -p '本地管理员密码：' ADMIN_PASSWORD
+export ADMIN_PASSWORD
+ALLOW_INSECURE_HTTP=true PUBLIC_ORIGIN=http://localhost:5173 go run ./cmd/demo
 ```
 
 浏览器统一访问 Vite 地址并使用相对 `/api` URL，fetch 沿用同源 Cookie，EventSource 使用 `/api/events`。Origin 的主机与端口须与实际 Vite 地址一致（若端口变化同步配置）。密码只用于本地进程环境，不写入前端变量或持久化。健康检查直接访问后端 `/healthz`。控制台与四个预设演示均已接入。
@@ -69,7 +71,7 @@ ADMIN_PASSWORD=本地测试密码 ALLOW_INSECURE_HTTP=true PUBLIC_ORIGIN=http://
 pnpm exec playwright install chromium
 ```
 
-新建 Linux CI 环境时，如需同时安装浏览器与系统依赖，可执行：
+新建 Linux 测试环境时，如需同时安装浏览器与系统依赖，可执行：
 
 ```bash
 pnpm exec playwright install --with-deps chromium
@@ -114,9 +116,9 @@ src/
 
 ## 构建与 Render
 
-本地执行 `make -C demo build`，使用 Node.js `20.19.2`、pnpm `12.16.1` 与 Go `1.27.3` 构建前端 dist 和无 CGO 后端二进制，由 Go 同源提供页面、API 与 SSE。前端构建执行 frozen install 和 `pnpm build`；只有实际出现 Node 兼容性错误时，再提示更新并同步版本。
+从仓库根目录执行 `make -C demo build`，使用 Node.js `20.19.2`、pnpm `12.16.1` 与 Go `1.27.3` 构建前端 dist 和无 CGO 后端二进制，由 Go 同源提供页面、API 与 SSE。前端构建执行 frozen install 和 `pnpm build`；只有实际出现 Node 兼容性错误时，再提示更新并同步版本。
 
-Docker 实现与容器验收已按用户要求移除。Render 计划改为原生 Go 部署，CI、Blueprint 和部署文档仍待对应步骤完成；当前不执行 Render 上线验证。
+Docker 与 CI 工作流已按用户要求取消。根目录 Blueprint、原生构建/启动脚本及[部署文档](../docs/deployment.md)已完成本地验证，交付为可部署版本，未执行 Render 上线。
 
 生产静态文件服务对非 API 页面路径回退到 `index.html`，保证直接访问或刷新 `/about` 等路由正常；未知 API 路径不能返回前端页面。
 

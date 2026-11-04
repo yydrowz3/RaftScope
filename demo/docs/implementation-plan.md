@@ -2,7 +2,7 @@
 
 执行入口：[子计划索引与每步提交约定](./plans/README.md)。本计划拆为 8 份子计划、31 个步骤，按编号依次执行；每完成并验收一个步骤，立即创建一次符合英文提交规范的本地 Git 提交，再进入下一步。
 
-范围修订（2026-11-04）：取消 Docker、镜像构建及容器验收，保留本地打包/测试、Render 原生 Go 配置与部署文档；CI 工作流按后续用户指示取消。后续验收以该范围和子计划索引为准。
+范围修订（2026-11-04）：取消 Docker、镜像构建及容器验收，保留本地打包/测试、Render 原生 Go 配置与部署文档；CI 工作流按后续用户指示取消。验收以该范围和子计划索引为准。最终实现与本地交付证据见[验收清单](./acceptance.md)。
 
 ## 1. 目标与已确定的范围
 
@@ -57,6 +57,7 @@ Render 免费服务存在空闲休眠、冷启动和本地数据丢失限制，�
     │   ├── pnpm-lock.yaml
     │   ├── components.json          # shadcn 组件与别名配置
     │   ├── vite.config.ts           # 路由、Tailwind、Compiler、浏览器测试
+    │   ├── e2e/                     # 独立 Playwright 真实双会话测试
     │   └── src/
     │       ├── main.tsx             # RouterProvider 入口
     │       ├── routeTree.gen.ts     # 路由插件生成，不手动编辑
@@ -72,20 +73,21 @@ Render 免费服务存在空闲休眠、冷启动和本地数据丢失限制，�
     │       │   ├── logs/
     │       │   └── timeline/
     │       └── types/
-    ├── tests/
+    ├── scripts/                     # 开发、冒烟、原生构建/启动与 schema 校验
     └── docs/
         ├── architecture.md
         ├── api.md
-        └── deployment.md
+        ├── deployment.md
+        └── acceptance.md
 ```
 
 后端使用 Go 标准库 `net/http`。前端沿用当前 React 19、TypeScript 7、Vite 8 与 pnpm 工程，使用 Tailwind CSS 4、shadcn / Base UI 和 Lucide 图标，集群连线使用 SVG。React Compiler 已通过 Babel 插件配置。运行时只启动 Go 服务。
 
 ### 当前前端基线与状态分工
 
-- 以 `frontend/package.json`、`pnpm-lock.yaml`、`vite.config.ts` 和 `components.json` 为配置依据；使用 pnpm，不生成 npm 或 Yarn 锁文件。目录树包含后续实施目录，不表示所有业务模块已经存在。
-- 已接入 TanStack Router 文件路由、根布局中的 QueryClientProvider、Tailwind Vite 插件、shadcn `base-nova` 风格、Geist 字体、`@/` 别名及 Vitest Chromium 浏览器模式；已有首页、About 示例页和 Button 基础组件。
-- Zustand、TanStack Form 已声明为依赖，业务 store、表单、Raft 控制台和后端 API 尚待实施；依赖安装不能作为业务功能完成的依据。
+- 以 `frontend/package.json`、`pnpm-lock.yaml`、`vite.config.ts` 和 `components.json` 为配置依据；使用 pnpm，不生成 npm 或 Yarn 锁文件。目录树对应最终实现，进度与验证以子计划索引及验收清单为准。
+- 已接入 TanStack Router 文件路由、根布局中的 QueryClientProvider、Tailwind Vite 插件、shadcn `base-nova` 风格、Geist 字体、`@/` 别名及 Vitest Chromium 浏览器模式；已提供真实控制台、About 架构与边界页和可访问的管理控件。
+- Zustand 业务 store、TanStack Form 表单、Raft 控制台与真实后端 API 已接入并经过组件及 E2E 验证。
 - Zustand 承载 SSE 集群快照、连接状态和事件历史；由应用生命周期统一管理一个 EventSource，连接断开时保留最后状态并标记过期。集群快照不持久化到浏览器存储。
 - TanStack Query 负责登录会话查询、HTTP 操作及请求状态；SSE 集群数据只进入 Zustand，避免与 Query 缓存维护两份相互竞争的集群状态。管理员登录、注销或收到 `401` 后刷新会话查询。
 - TanStack Form 负责登录和 KV 表单的输入、校验及提交协调；组件 `useState` 负责弹窗、筛选和暂停滚动等局部交互。密码不进入全局 store 或持久化存储。
@@ -185,7 +187,7 @@ Render 官方 Go 示例使用 SSE，可采用这一通信方式。[Render Go 示
 
 ### 控制台
 
-采用中文、深色技术控制台风格，桌面端多面板，窄屏按模块纵向排列。沿用现有 Tailwind CSS、shadcn / Base UI、Lucide 和主题变量；当前 CSS 已包含明暗主题变量，演示控制台实施时在根元素启用 `.dark`，不额外引入另一套组件或主题体系。
+采用中文、深色技术控制台风格，桌面端多面板，窄屏按模块纵向排列。沿用现有 Tailwind CSS、shadcn / Base UI、Lucide 和主题变量；CSS 包含明暗主题变量，演示控制台在根元素启用 `.dark`，不额外引入另一套组件或主题体系。
 
 - **顶部**：连接状态、只读/管理员身份、平台重启会重置数据的提示。
 - **集群视图**：三个节点和连接线，展示角色、term、运行状态、提交与应用进度。
@@ -215,7 +217,7 @@ Render 官方 Go 示例使用 SSE，可采用这一通信方式。[Render Go 示
 - Blueprint 中的管理员密码使用手动填写的 secret，不提供默认值；部署配置按官方字段校验。[Blueprint 配置](https://render.com/docs/blueprint-spec)
 - 接收 SIGTERM 后停止接受新操作、取消演示和订阅，并在 10 秒内退出。
 - stdout 输出结构化日志，记录请求结果、集群控制、演示失败和异常，不记录密码、Cookie 或完整 KV 值。
-- 后续提供 `make dev`、`make test`、`make build`、`make smoke`，以及从仓库连接到 Render、配置密码、首次访问和冷启动说明。前端现有命令为 `pnpm dev`、`pnpm build`、`pnpm lint`、`pnpm format`、`pnpm format:check`、`pnpm preview`、`pnpm test` 和 `pnpm test:browser`；本地使用 `pnpm test --run --browser.headless` 单次执行浏览器测试。00.2 已统一两个测试入口，独立 browser 配置复用 Vite 的插件、别名与 Chromium 实例；基础导航和 Query 根布局测试已通过。格式检查只运行检查命令，不自动改写源码。
+- 已提供 `make dev`、`make test`、`make build`、`make smoke`，以及从仓库连接到 Render、配置密码、首次访问和冷启动说明。前端现有命令为 `pnpm dev`、`pnpm build`、`pnpm lint`、`pnpm format`、`pnpm format:check`、`pnpm preview`、`pnpm test` 和 `pnpm test:browser`；本地使用 `pnpm test --run --browser.headless` 单次执行浏览器测试。00.2 已统一两个测试入口，独立 browser 配置复用 Vite 的插件、别名与 Chromium 实例；基础导航和 Query 根布局测试已通过。格式检查只运行检查命令，不自动改写源码。
 
 ## 5. 实施顺序、测试与验收
 
@@ -244,8 +246,8 @@ Render 官方 Go 示例使用 SSE，可采用这一通信方式。[Render Go 示
 - 匿名用户可以观察，调用 KV 和控制接口返回 `401`；登录、过期、注销和同源校验正常。
 - 状态接口不提交日志；SSE 首次连接、重连、慢客户端和集群重置行为正确。
 - 配额、并发上限、日志容量限制和演示互斥正常生效。
-- 前端组件与交互测试沿用已配置的 Vitest Browser Mode、`@vitest/browser-playwright` 与 vitest-browser-react，在 Chromium 中执行；当前环境已安装 Playwright 和 Chromium，直接使用。仅新环境或浏览器缺失时执行 `pnpm exec playwright install chromium`，Linux CI 可加 `--with-deps`。00.2 已添加基础导航及 Query 根布局测试，集群业务测试仍待后续实现。
-- 完整前后端流程另用独立 Playwright Test 验证登录、读写、版本冲突、四个演示、访客同步观看、文件路由直接访问和断线重连；实施该测试阶段时添加开发依赖 `@playwright/test` 与测试配置。当前未安装 `@playwright/test`，不能把 Vitest 的 Playwright provider 当作完整 E2E 测试套件。
+- 前端组件与交互测试沿用已配置的 Vitest Browser Mode、`@vitest/browser-playwright` 与 vitest-browser-react，在 Chromium 中执行；当前环境已安装 Playwright 和 Chromium，直接使用。仅新环境或浏览器缺失时执行 `pnpm exec playwright install chromium`，新建 Linux 测试环境可加 `--with-deps`。组件测试已覆盖基础导航、Query 根布局与完整集群业务面板。
+- 完整前后端流程使用已安装的独立 `@playwright/test` 1.64.1 与测试配置，验证登录、读写、版本冲突、四个演示、访客同步与断线重连；文件路由直接访问另由真实打包产物冒烟覆盖。Vitest Playwright provider 与独立 E2E 的文件匹配互不混用。
 - 按用户要求不实现 CI 工作流。本地 Make 入口运行后端测试与 race 检查、前端类型检查与构建、Vitest 浏览器测试、完整前后端流程测试、本地二进制与静态产物构建、进程冒烟测试。`pnpm build` 已包含 `tsc -b` 类型检查；业务测试必须实际存在并通过，不能用无测试退出成功替代验收。
 
 ### 最终验收

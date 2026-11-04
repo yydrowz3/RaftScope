@@ -43,7 +43,7 @@ RPC 失败返回 `*transport.CallError`，`errors.Is` 仍能匹配 context 的�
 | `OutcomeUnknown` | 处理器已调用，但成功响应未交付，包括处理中取消、断链或实例停止 | 不能据此声称写入未执行，保留结果不确定语义 |
 
 未分类错误不视为可安全重试；处理器返回错误也不能证明操作没有执行。
-传输成功只表示 RPC 响应已交付，不代表 Raft 已提交，更不代表 KV 已应用；这些语义由后续 Raft/RSM/客户端实现。
+传输成功只表示 RPC 响应已交付，不代表 Raft 已提交，更不代表 KV 已应用；这些语义由上层 Raft/RSM/客户端共同提供。
 
 ```bash
 go test -race ./internal/storage/... ./internal/transport/...
@@ -80,7 +80,7 @@ Raft 集成测试使用演示模块自己的三节点夹具与模拟网络，不
 ```bash
 go test -race -timeout=90s ./internal/raft/...
 go test -race -timeout=120s ./internal/raft/... -run '^TestFault' -count=5
-go test -race -timeout=90s ./...
+go test -race -timeout=180s ./...
 go vet ./...
 ```
 
@@ -133,7 +133,7 @@ go test -race -timeout=90s ./internal/rsm/... ./internal/cluster/...
 [架构说明](../docs/architecture.md)记录实际数据流、锁/事件边界、快照与代际恢复语义。测试使用 Porcupine v1.0.3 的非确定版本 KV 模型；结果未知写入保留为可能执行的待决操作，检查超时不视为通过。Raft/RSM 活跃任务、等待者、节点请求与网络调用具有独立计数；三节点稳定任务基线为 24，停止和退役代归零。
 
 ```bash
-go test -race -timeout=120s ./...
+go test -race -timeout=180s ./...
 go vet ./...
 go mod verify
 ```
@@ -155,7 +155,7 @@ go mod verify
 stdout 输出 JSON 审计日志，包含 requestId、clusterId、结果与耗时，不包含凭据或完整值。SIGTERM 先拒绝新操作、取消请求和 SSE，再关闭集群，HTTP 退出期限 10 秒。进程重启清空全部数据与会话。
 
 ```bash
-go test -race -timeout=120s ./...
+go test -race -timeout=180s ./...
 go vet ./...
 go mod verify
 ```
@@ -179,4 +179,6 @@ go mod verify
 
 `STATIC_DIR` 为空时保持 API 开发模式。设置为前端构建目录后，启动时校验 `index.html`；Go 同源提供静态文件与客户端路由回退，缺失资源、目录列表及未知 API 不会返回首页。`/healthz` 始终独立于集群与静态页面。
 
-从仓库根目录执行 `make -C demo build` 输出无 CGO 的 `demo/build/demo` 与 `demo/build/web`，`make -C demo smoke` 验证页面、权限/KV、20 个真实 SSE、无多数派健康检查、SIGTERM 任务归零及新进程的 clusterId/会话清空。构建使用 Go 1.27.3；本地二进制已验证。Docker 实现和验收已按用户要求移除，CI / Render 原生部署配置仍待 07.3。
+从仓库根目录执行 `make -C demo build` 输出无 CGO 的 `demo/build/demo` 与 `demo/build/web`，`make -C demo smoke` 验证页面、权限/KV、20 个真实 SSE、无多数派健康检查、SIGTERM 任务归零及新进程的 clusterId/会话清空。构建使用 Go 1.27.3；本地二进制已验证。Docker 与 CI 工作流按用户要求取消。原生 Render 配置、构建/启动脚本和[部署说明](../docs/deployment.md)已完成；验证证据见[验收清单](../docs/acceptance.md)。
+
+生产使用 `bash demo/scripts/render-start.sh`（从仓库根目录）：它优先使用 PUBLIC_ORIGIN，否则取 RENDER_EXTERNAL_URL，强制 HTTPS Origin 与 Secure Cookie，设置静态目录并 exec Go。脚本已做本地实际启动验证，未执行 Render 上线。普通本地 HTTP 使用 `make -C demo dev` 或显式设置 STATIC_DIR / ALLOW_INSECURE_HTTP 的二进制启动方式。
