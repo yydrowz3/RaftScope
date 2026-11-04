@@ -1,6 +1,6 @@
 # KVServer Web 前端
 
-Lab 3/4 Raft 与 KV 可视化演示控制台的前端工程。当前已完成路由、UI、数据请求和测试工具配置，页面仍是首页和 About 示例；集群面板、SSE、管理员登录及 KV 操作尚待实现。
+Lab 3/4 Raft 与 KV 可视化演示控制台的前端工程。当前已完成路由、UI、数据请求和测试工具配置，已接入中文深色控制台布局、架构说明和管理员会话；实时集群面板、SSE 与 KV 操作在后续步骤实现。
 
 完整实施范围见 [实施计划](../docs/implementation-plan.md)。依赖版本以 [package.json](./package.json) 和 `pnpm-lock.yaml` 为准。
 

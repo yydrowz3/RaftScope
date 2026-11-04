@@ -1,4 +1,5 @@
-import { expect, test } from "vitest";
+import { mockAPI } from "@/test/helpers";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-react";
 import {
   createMemoryHistory,
@@ -10,6 +11,13 @@ import { useQuery } from "@tanstack/react-query";
 import { routeTree } from "@/routeTree.gen";
 import { Route as IndexRoute } from "@/routes/index";
 import { Route as AboutRoute } from "@/routes/about";
+
+beforeEach(() => {
+  mockAPI();
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 function QueryProbe() {
   const { data } = useQuery({
@@ -34,13 +42,13 @@ test("navigates home and about under the Query root layout", async () => {
   });
   const screen = await render(<RouterProvider router={router} />);
 
-  await expect.element(screen.getByRole("heading", { name: "Welcome Home!" })).toBeVisible();
-  await screen.getByRole("link", { name: "About", exact: true }).click();
-  await expect.element(screen.getByText("Hello from About!")).toBeVisible();
+  await expect.element(screen.getByRole("heading", { name: "让共识看得见。" })).toBeVisible();
+  await screen.getByRole("link", { name: "架构与边界", exact: true }).click();
+  await expect.element(screen.getByRole("heading", { name: "架构与演示边界" })).toBeVisible();
   expect(router.state.location.pathname).toBe("/about");
 
-  await screen.getByRole("link", { name: "Home", exact: true }).click();
-  await expect.element(screen.getByRole("heading", { name: "Welcome Home!" })).toBeVisible();
+  await screen.getByRole("link", { name: "控制台", exact: true }).click();
+  await expect.element(screen.getByRole("heading", { name: "让共识看得见。" })).toBeVisible();
   expect(router.state.location.pathname).toBe("/");
 
   router.history.push("/query-probe");

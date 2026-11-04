@@ -10,6 +10,7 @@ coverage/
 # Tool caches and browser artifacts
 .tanstack/
 .vite/
+.vitest/
 .pnpm-store/
 .cache/
 playwright-report/

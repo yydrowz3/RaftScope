@@ -25,7 +25,22 @@ export default defineConfig({
     react(),
     babel({ presets: [reactCompilerPreset()] }),
   ],
+  optimizeDeps: {
+    include: [
+      "react",
+      "react-dom/client",
+      "@base-ui/react/button",
+      "@base-ui/react/dialog",
+      "@tanstack/react-form",
+      "@tanstack/react-query",
+      "@tanstack/react-router",
+      "class-variance-authority",
+      "cn",
+      "lucide-react",
+    ],
+  },
   resolve: {
+    dedupe: ["react", "react-dom"],
     alias: {
       "@": path.resolve(__dirname, "./src"),
     },

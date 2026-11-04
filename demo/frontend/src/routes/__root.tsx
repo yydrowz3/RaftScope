@@ -1,20 +1,11 @@
-import { createRootRoute, Link, Outlet } from "@tanstack/react-router";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-const queryClient = new QueryClient();
+import { createRootRoute } from "@tanstack/react-router";
+import { AppProviders } from "@/app/providers";
+import { Shell } from "@/app/shell";
 
-const RootLayout = () => (
-  <QueryClientProvider client={queryClient}>
-    <div className="p-2 flex gap-2">
-      <Link to="/" className="[&.active]:font-bold">
-        Home
-      </Link>{" "}
-      <Link to="/about" className="[&.active]:font-bold">
-        About
-      </Link>
-    </div>
-    <hr />
-    <Outlet />
-  </QueryClientProvider>
-);
-
-export const Route = createRootRoute({ component: RootLayout });
+export const Route = createRootRoute({
+  component: () => (
+    <AppProviders>
+      <Shell />
+    </AppProviders>
+  ),
+});
