@@ -100,7 +100,7 @@ go test -race ./internal/kv/...
 
 RSM 从课程 `src/kvraft1/rsm` 提取，使用实例标识和单调序号包装命令；在 Start 前按身份登记等待者，Start 返回后校验索引、任期和身份，无需缓存已完成请求。最多 16 个待决等待者，每个通知通道容量 1，完成/取消/换任期/索引被替换时立即清理。
 
-reader 按序应用并确认索引，内部空操作不调用 KV。未知命令和日志索引缺口使 RSM 明确失败，不跳过索引；类型断言路径全程遵守锁所有权。SubmitError.Accepted 记录是否已被 Raft 接受，供客户端保留写入不确定性。Stop 取消并等待 reader、任期监测和进行中的 Submit；不关闭 Raft 拥有的应用发送路径。状态机快照接入由 03.4 完成。
+reader 按序应用并确认索引，内部空操作不调用 KV。未知命令和日志索引缺口使 RSM 明确失败，不跳过索引；类型断言路径全程遵守锁所有权。SubmitError.Accepted 记录是否已被 Raft 接受，供客户端保留写入不确定性。Stop 取消并等待 reader、任期监测和进行中的 Submit；不关闭 Raft 拥有的应用发送路径。状态机快照在 reader 的同一应用边界生成和安装。
 
 ```bash
 go test -race -timeout=40s ./internal/rsm/... ./internal/kv/...
@@ -116,4 +116,14 @@ go test -race -timeout=40s ./internal/rsm/... ./internal/kv/...
 
 ```bash
 go test -race -timeout=60s ./internal/node/... ./internal/client/... ./internal/cluster/...
+```
+
+## 状态机快照恢复
+
+节点在启动 Raft 工作循环之前，使用 Raft 一次成对读取的 InitialSnapshot 恢复 RSM 的 lastApplied/term 和 KV。包装快照包含格式、应用索引、边界任期与状态机字节；任一边界不匹配或解码失败均拒绝启动，不退回空 KV。
+
+每次应用（含内部空操作）完成并确认 Raft 后，reader 在同一锁与应用边界检查 64 KiB 阈值并快照。日志达到 1024 条时也压缩已应用前缀，释放提案容量。收到 InstallSnapshot 后校验、恢复、确认应用索引，并释放被覆盖的等待者；过期快照不回退 KV。Raft 与 RSM 均提供建立/安装观测，节点重启保留存储，集群重置与进程重启清空数据。
+
+```bash
+go test -race -timeout=90s ./internal/rsm/... ./internal/cluster/...
 ```

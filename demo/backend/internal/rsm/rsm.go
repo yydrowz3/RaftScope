@@ -51,10 +51,13 @@ func (e *SubmitError) Unwrap() error { return e.Cause }
 func MayHaveExecuted(err error) bool { var e *SubmitError; return errors.As(err, &e) && e.Accepted }
 
 type Config struct {
-	InstanceID core.InstanceID
-	Consensus  Consensus
-	Machine    core.StateMachine
-	ApplyCh    <-chan core.ApplyMsg
+	InstanceID    core.InstanceID
+	Consensus     Consensus
+	Machine       core.StateMachine
+	ApplyCh       <-chan core.ApplyMsg
+	Recovery      Recovery
+	Snapshots     Snapshotter
+	SnapshotBytes int
 }
 type completion struct {
 	index, term int
@@ -71,24 +74,29 @@ type waiter struct {
 type Stats struct {
 	Waiters, ActiveTasks, ActiveSubmits, LastApplied int
 	Stopped                                          bool
+	SnapshotsCreated, SnapshotsInstalled             uint64
 }
 type RSM struct {
-	mu               sync.Mutex
-	instance         core.InstanceID
-	rf               Consensus
-	machine          core.StateMachine
-	applyCh          <-chan core.ApplyMsg
-	ctx              context.Context
-	cancel           context.CancelFunc
-	workers, submits sync.WaitGroup
-	tasks            atomic.Int32
-	activeSubmits    int
-	stopped          bool
-	fatal            error
-	next             uint64
-	lastApplied      int
-	waiters          map[uint64]*waiter
-	byIndex          map[int]*waiter
+	mu                                   sync.Mutex
+	instance                             core.InstanceID
+	rf                                   Consensus
+	machine                              core.StateMachine
+	applyCh                              <-chan core.ApplyMsg
+	ctx                                  context.Context
+	cancel                               context.CancelFunc
+	workers, submits                     sync.WaitGroup
+	tasks                                atomic.Int32
+	activeSubmits                        int
+	stopped                              bool
+	fatal                                error
+	next                                 uint64
+	lastApplied                          int
+	waiters                              map[uint64]*waiter
+	byIndex                              map[int]*waiter
+	lastTerm                             int
+	snapshots                            Snapshotter
+	snapshotBytes                        int
+	snapshotsCreated, snapshotsInstalled uint64
 }
 
 func New(cfg Config) (*RSM, error) {
@@ -97,6 +105,15 @@ func New(cfg Config) (*RSM, error) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	r := &RSM{instance: cfg.InstanceID, rf: cfg.Consensus, machine: cfg.Machine, applyCh: cfg.ApplyCh, ctx: ctx, cancel: cancel, waiters: make(map[uint64]*waiter), byIndex: make(map[int]*waiter)}
+	if cfg.SnapshotBytes < 0 || (cfg.SnapshotBytes > 0 && cfg.Snapshots == nil) {
+		cancel()
+		return nil, errors.New("invalid snapshot configuration")
+	}
+	r.snapshots, r.snapshotBytes = cfg.Snapshots, cfg.SnapshotBytes
+	if err := r.restoreInitial(cfg.Recovery); err != nil {
+		cancel()
+		return nil, err
+	}
 	r.workers.Add(2)
 	r.tasks.Store(2)
 	go r.reader()
@@ -106,7 +123,7 @@ func New(cfg Config) (*RSM, error) {
 func (r *RSM) Stats() Stats {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return Stats{Waiters: len(r.waiters), ActiveTasks: int(r.tasks.Load()), ActiveSubmits: r.activeSubmits, LastApplied: r.lastApplied, Stopped: r.stopped}
+	return Stats{Waiters: len(r.waiters), ActiveTasks: int(r.tasks.Load()), ActiveSubmits: r.activeSubmits, LastApplied: r.lastApplied, Stopped: r.stopped, SnapshotsCreated: r.snapshotsCreated, SnapshotsInstalled: r.snapshotsInstalled}
 }
 func (r *RSM) Err() error { r.mu.Lock(); defer r.mu.Unlock(); return r.fatal }
 func (r *RSM) View() (int, map[string]core.VersionedValue) {
@@ -270,7 +287,13 @@ func (r *RSM) process(msg core.ApplyMsg) {
 		return
 	}
 	if msg.SnapshotValid {
-		r.failLocked(errors.New("snapshot support requires recovery configuration"))
+		if msg.CommandValid {
+			r.failLocked(errors.New("snapshot marked as command"))
+			return
+		}
+		if err := r.installLocked(msg); err != nil {
+			r.failLocked(err)
+		}
 		return
 	}
 	if !msg.CommandValid || msg.CommandIndex != r.lastApplied+1 {
@@ -297,7 +320,11 @@ func (r *RSM) process(msg core.ApplyMsg) {
 		r.failLocked(err)
 		return
 	}
-	r.lastApplied = msg.CommandIndex
+	r.lastApplied, r.lastTerm = msg.CommandIndex, msg.CommandTerm
+	if err := r.maybeSnapshotLocked(); err != nil {
+		r.failLocked(err)
+		return
+	}
 	if w := r.byIndex[msg.CommandIndex]; w != nil && (msg.Internal || op.InstanceID != w.op.InstanceID || op.Sequence != w.op.Sequence) {
 		r.notifyLocked(w, completion{err: ErrSuperseded})
 	}

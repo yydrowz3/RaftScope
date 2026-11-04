@@ -47,16 +47,13 @@ func New(cfg Config) (*Node, error) {
 	if err != nil {
 		return nil, err
 	}
-	if rf.InitialSnapshot().Index != 0 {
-		rf.Stop()
-		return nil, errors.New("node snapshot recovery requires RSM snapshot support")
-	}
+	initial := rf.InitialSnapshot()
 	endpoint, err := cfg.Network.Register(cfg.ID, rf)
 	if err != nil {
 		rf.Stop()
 		return nil, err
 	}
-	rm, err := rsm.New(rsm.Config{InstanceID: endpoint.InstanceID(), Consensus: rf, Machine: kv.New(), ApplyCh: apply})
+	rm, err := rsm.New(rsm.Config{InstanceID: endpoint.InstanceID(), Consensus: rf, Machine: kv.New(), ApplyCh: apply, Recovery: rsm.Recovery{Index: initial.Index, Term: initial.Term, Snapshot: initial.Snapshot}, Snapshots: rf, SnapshotBytes: rsm.DefaultSnapshotBytes})
 	if err != nil {
 		endpoint.Unregister()
 		rf.Stop()
