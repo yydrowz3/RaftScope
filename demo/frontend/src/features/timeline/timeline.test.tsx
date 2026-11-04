@@ -46,7 +46,9 @@ test("paused autoscroll keeps receiving and trimming events", async () => {
   await act(() => {
     for (let i = 1; i <= 80; i++) stream().send("event", clusterEvent(i));
   });
-  const viewport = document.querySelector<HTMLDivElement>(".timeline-scroll")!;
+  const viewport = document.querySelector<HTMLDivElement>(
+    '[role="region"][aria-label="时间线滚动区域"]',
+  )!;
   expect(viewport.scrollTop).toBeGreaterThan(0);
   await screen.getByRole("button", { name: "暂停自动滚动" }).click();
   await act(() => {

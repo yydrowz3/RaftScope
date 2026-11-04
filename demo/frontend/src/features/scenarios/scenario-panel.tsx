@@ -1,3 +1,6 @@
+import { Badge } from "@/components/ui/badge";
+import { Progress } from "@/components/ui/progress";
+import { cn } from "@/lib/utils";
 import { useEffect, useRef } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { ArrowUpRight, Flag, GitBranch, Layers3, ShieldCheck, Square } from "lucide-react";
@@ -74,21 +77,31 @@ export function ScenarioPanel() {
       id="scenarios"
       title="预设演示"
       eyebrow="GUIDED EXPERIMENTS / 真实集群"
-      className="scenarios-panel"
+      className="mb-6"
       aside={
-        <span className={`badge scenario-status ${scenario?.status ?? "idle"}`}>
+        <Badge
+          variant="outline"
+          aria-label="演示状态"
+          className={cn(
+            "text-[10px]",
+            scenario?.status === "failed" ? "text-destructive" : "text-primary",
+          )}
+        >
           {statuses[scenario?.status ?? "idle"]}
-        </span>
+        </Badge>
       }
     >
-      <p className="scenario-warning">
+      <p className="mb-4 text-xs leading-6 text-muted-foreground">
         每次运行会新建集群并清空当前数据，影响所有访客。流程按真实提交和应用推进，单步最多 10 秒。
       </p>
-      <div className="scenario-choices">
+      <div className="grid grid-cols-1 gap-3 min-[400px]:grid-cols-2 xl:grid-cols-4">
         {choices.map((choice, index) => (
           <button
             key={choice.id}
-            className={`scenario-choice ${scenario?.id === choice.id ? "selected" : ""}`}
+            className={cn(
+              "group flex h-auto min-w-0 flex-col items-stretch gap-0 rounded-lg border bg-card p-4 text-left transition-colors hover:border-primary/50 hover:bg-primary/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-default disabled:opacity-60 [&>div]:mb-4 [&>div]:flex [&>div]:items-center [&>div]:gap-2 [&>div]:text-primary [&_svg]:size-4 [&>div>span]:font-mono [&>div>span]:text-[10px] [&>div>svg:last-child]:ml-auto [&>strong]:text-xs [&>strong]:font-medium [&>p]:mt-2 [&>p]:text-[11px] [&>p]:leading-5 [&>p]:text-muted-foreground",
+              scenario?.id === choice.id && "border-primary/60 bg-primary/5",
+            )}
             aria-label={`运行${choice.name}`}
             disabled={!access.canOperate || mutation.isPending}
             onClick={() => mutation.mutate(choice.id)}
@@ -104,16 +117,23 @@ export function ScenarioPanel() {
         ))}
       </div>
       {scenario?.runId && (
-        <div className="scenario-progress" aria-label="演示运行状态">
-          <div className="scenario-step">
+        <div
+          className="mt-5 rounded-lg border bg-muted/30 p-4 [&>small]:mt-3 [&>small]:block [&>small]:font-mono [&>small]:text-[10px] [&>small]:wrap-anywhere [&>small]:text-muted-foreground"
+          aria-label="演示运行状态"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3 text-sm [&>span]:text-xs [&>span]:text-muted-foreground [&>p]:text-xs [&>p]:text-muted-foreground">
             <strong>{scenario.name}</strong>
             <span>
               {scenario.stepIndex} / {scenario.totalSteps} 步 ·{" "}
               {Math.round(scenario.progress * 100)}%
             </span>
           </div>
-          <progress value={scenario.progress} max={1} aria-label="演示进度" />
-          <div className="scenario-step">
+          <Progress
+            value={Math.round(scenario.progress * 100)}
+            aria-label="演示进度"
+            className="my-4"
+          />
+          <div className="flex flex-wrap items-center justify-between gap-3 text-sm [&>span]:text-xs [&>span]:text-muted-foreground [&>p]:text-xs [&>p]:text-muted-foreground">
             <p>{scenario.step || "等待执行"}</p>
             {busy && (
               <Button
@@ -133,7 +153,11 @@ export function ScenarioPanel() {
           </div>
           {scenario.reason && (
             <p
-              className={scenario.status === "failed" ? "error-message" : "permission-note"}
+              className={
+                scenario.status === "failed"
+                  ? "text-xs leading-6 text-destructive"
+                  : "mt-3 text-xs leading-6 text-muted-foreground"
+              }
               role={scenario.status === "failed" ? "alert" : "status"}
             >
               {scenario.reason}
@@ -143,16 +167,16 @@ export function ScenarioPanel() {
         </div>
       )}
       {mutation.isPending && (
-        <p className="control-status" role="status">
+        <p className="mt-3 text-xs leading-6 text-primary" role="status">
           {mutation.variables === null ? "正在请求取消并等待恢复…" : "正在启动新的演示集群…"}
         </p>
       )}
       {mutation.error && (
-        <p role="alert" className="error-message">
+        <p role="alert" className="text-xs leading-6 text-destructive">
           请求未获确认：{errorMessage(mutation.error)}。请核对实时运行状态。
         </p>
       )}
-      <p className="permission-note">
+      <p className="mt-3 text-xs leading-6 text-muted-foreground">
         {access.reason} 取消或失败会恢复网络和节点，保留已提交数据。注销不会终止演示。
       </p>
     </Panel>

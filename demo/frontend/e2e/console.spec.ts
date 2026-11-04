@@ -103,7 +103,7 @@ test("admin KV and node controls stream to an isolated anonymous viewer; reconne
     await kv.getByRole("button", { name: "Get 一致性读取" }).click();
     await kv.getByRole("button", { name: "提交 Get" }).click();
     await expect(kv.getByText("Get 已提交并应用")).toBeVisible();
-    await expect(kv.locator(".kv-result code")).toHaveText("1");
+    await expect(kv.getByRole("status").locator("code")).toHaveText("1");
     await admin.getByRole("button", { name: "停止节点 1", exact: true }).click();
     await expect(viewer.getByRole("article", { name: "节点 1", exact: true })).toContainText(
       "已停止",
@@ -169,10 +169,10 @@ test("all four real scenarios converge and an anonymous viewer follows the run",
       for (const page of [admin, viewer]) {
         const panel = page.getByRole("region", { name: "预设演示", exact: true });
         await expect(
-          panel.locator(".scenario-status"),
+          panel.getByLabel("演示状态"),
           `${id} ${page === admin ? "admin" : "viewer"}`,
         ).toHaveText("已完成", { timeout: 30_000 });
-        await expect(panel.getByLabel("演示进度")).toHaveAttribute("value", "1");
+        await expect(panel.getByLabel("演示进度")).toHaveAttribute("aria-valuenow", "100");
       }
       const result = await state(admin);
       expect(result.nodes.every((n) => n.running && n.lastApplied === n.commitIndex)).toBe(true);

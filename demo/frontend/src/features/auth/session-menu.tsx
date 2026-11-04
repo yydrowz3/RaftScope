@@ -1,5 +1,14 @@
+import { Field, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
 import { useState } from "react";
-import { Dialog } from "@base-ui/react/dialog";
+import {
+  Dialog,
+  DialogTrigger,
+  DialogContent,
+  DialogClose,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog";
 import { useForm } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { LockKeyhole, LogOut, X } from "lucide-react";
@@ -48,91 +57,96 @@ export function SessionMenu() {
     setOpen(next);
   }
   return (
-    <div className="session-menu">
-      <span className="identity">{session.data?.authenticated ? "管理员" : "只读访客"}</span>
+    <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
+      <span className="text-xs text-muted-foreground">
+        {session.data?.authenticated ? "管理员" : "只读访客"}
+      </span>
       {session.data?.authenticated ? (
         <Button variant="outline" onClick={() => logout.mutate()} disabled={logout.isPending}>
           <LogOut />
           {logout.isPending ? "正在注销…" : "注销"}
         </Button>
       ) : (
-        <Dialog.Root open={open} onOpenChange={changeOpen}>
-          <Dialog.Trigger
+        <Dialog open={open} onOpenChange={changeOpen}>
+          <DialogTrigger
             render={<Button variant="outline" disabled={!session.data?.adminConfigured} />}
           >
             <LockKeyhole />
             管理员登录
-          </Dialog.Trigger>
-          <Dialog.Portal>
-            <Dialog.Backdrop className="dialog-backdrop" />
-            <Dialog.Popup className="dialog-popup">
-              <div className="dialog-heading">
-                <Dialog.Title>管理员登录</Dialog.Title>
-                <Dialog.Close
-                  render={
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      aria-label="关闭登录"
-                      disabled={login.isPending}
-                    />
-                  }
-                >
-                  <X />
-                </Dialog.Close>
-              </div>
-              <Dialog.Description>
-                登录后可操作这个共享集群。请勿输入任何私密业务数据。
-              </Dialog.Description>
-              <form
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  void form.handleSubmit();
+          </DialogTrigger>
+          <DialogContent
+            showCloseButton={false}
+            className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
+          >
+            <div className="flex items-center justify-between gap-4">
+              <DialogTitle>管理员登录</DialogTitle>
+              <DialogClose
+                render={
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label="关闭登录"
+                    disabled={login.isPending}
+                  />
+                }
+              >
+                <X />
+              </DialogClose>
+            </div>
+            <DialogDescription>
+              登录后可操作这个共享集群。请勿输入任何私密业务数据。
+            </DialogDescription>
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                void form.handleSubmit();
+              }}
+            >
+              <form.Field
+                name="password"
+                validators={{
+                  onChange: ({ value }) => (!value ? "请输入管理员密码" : undefined),
                 }}
               >
-                <form.Field
-                  name="password"
-                  validators={{
-                    onChange: ({ value }) => (!value ? "请输入管理员密码" : undefined),
-                  }}
-                >
-                  {(field) => (
-                    <label className="field">
-                      管理员密码
-                      <input
-                        autoFocus
-                        type="password"
-                        autoComplete="current-password"
-                        value={field.state.value}
-                        onChange={(event) => field.handleChange(event.target.value)}
-                        onBlur={field.handleBlur}
-                        required
-                        disabled={login.isPending}
-                      />
-                    </label>
-                  )}
-                </form.Field>
-                {login.error && (
-                  <p role="alert" className="error-message">
-                    {errorMessage(login.error)}
-                  </p>
+                {(field) => (
+                  <Field className="mb-4">
+                    <FieldLabel htmlFor="admin-password">管理员密码</FieldLabel>
+                    <Input
+                      id="admin-password"
+                      autoFocus
+                      type="password"
+                      autoComplete="current-password"
+                      value={field.state.value}
+                      onChange={(event) => field.handleChange(event.target.value)}
+                      onBlur={field.handleBlur}
+                      required
+                      disabled={login.isPending}
+                    />
+                  </Field>
                 )}
-                <Button type="submit" className="primary-action" disabled={login.isPending}>
-                  {login.isPending ? "正在验证…" : "登录"}
-                </Button>
-              </form>
-            </Dialog.Popup>
-          </Dialog.Portal>
-        </Dialog.Root>
+              </form.Field>
+              {login.error && (
+                <p role="alert" className="text-xs leading-6 text-destructive">
+                  {errorMessage(login.error)}
+                </p>
+              )}
+              <Button type="submit" className="mt-4 w-full" disabled={login.isPending}>
+                {login.isPending ? "正在验证…" : "登录"}
+              </Button>
+            </form>
+          </DialogContent>
+        </Dialog>
       )}
       {session.isError && (
-        <span role="alert" className="error-message">
+        <span role="alert" className="text-xs leading-6 text-destructive">
           会话查询失败 <button onClick={() => void session.refetch()}>重试</button>
         </span>
       )}
-      {session.data && !session.data.adminConfigured && <span className="muted">管理员未配置</span>}
+      {session.data && !session.data.adminConfigured && (
+        <span className="text-muted-foreground">管理员未配置</span>
+      )}
       {logout.error && (
-        <span role="alert" className="error-message">
+        <span role="alert" className="text-xs leading-6 text-destructive">
           {errorMessage(logout.error)}
         </span>
       )}

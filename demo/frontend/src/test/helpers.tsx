@@ -53,5 +53,6 @@ export async function renderConsole(path = "/") {
     routeTree,
     history: createMemoryHistory({ initialEntries: [path] }),
   });
+  await router.load();
   return { screen: await render(<RouterProvider router={router} />), router };
 }

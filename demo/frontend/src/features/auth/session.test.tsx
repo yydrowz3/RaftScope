@@ -40,7 +40,8 @@ test("unconfigured administrator and narrow screen", async () => {
     await expect.element(screen.getByText("管理员未配置")).toBeVisible();
     await expect.element(screen.getByRole("button", { name: "管理员登录" })).toBeDisabled();
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
-    await screen.getByRole("link", { name: "架构与边界" }).click();
+    await screen.getByRole("button", { name: "打开导航" }).click();
+    await screen.getByRole("dialog").getByRole("link", { name: "架构与边界" }).click();
     await expect.element(screen.getByRole("heading", { name: "架构与演示边界" })).toBeVisible();
   } finally {
     await page.viewport(1280, 900);

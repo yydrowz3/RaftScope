@@ -34,7 +34,7 @@ test("global indices distinguish append, commit, apply and actual snapshots", as
     .element(screen.getByRole("button", { name: "节点 0 日志 3 未提交", exact: true }))
     .toBeVisible();
   await expect.element(screen.getByText("快照边界 2", { exact: true })).toBeVisible();
-  expect(document.querySelectorAll(".logs-table tbody tr")).toHaveLength(3);
+  expect(document.querySelectorAll('[aria-label="日志表滚动区域"] tbody tr')).toHaveLength(3);
   await screen.getByRole("button", { name: "节点 0 日志 2 已提交", exact: true }).click();
   await expect.element(screen.getByRole("region", { name: "已选日志" })).toBeVisible();
   await act(() => stream().send("reset", clusterState("new")));
@@ -59,9 +59,19 @@ test("100-entry truncation, compaction selection cleanup and narrow layout", asy
       )
       .toBeVisible();
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
-    expect(document.querySelectorAll('.logs-table button[aria-label^="节点 0 日志"]')).toHaveLength(
-      100,
-    );
+    expect(
+      document.querySelectorAll('[aria-label="日志表滚动区域"] button[aria-label^="节点 0 日志"]'),
+    ).toHaveLength(100);
+    const viewport = document.querySelector<HTMLElement>('[aria-label="日志表滚动区域"]')!;
+    expect(viewport.scrollWidth).toBeGreaterThan(viewport.clientWidth);
+    expect(viewport.scrollHeight).toBeGreaterThan(viewport.clientHeight);
+    viewport.scrollTop = viewport.scrollHeight;
+    const header = viewport.querySelector("thead th")!;
+    await expect
+      .poll(() =>
+        Math.abs(header.getBoundingClientRect().top - viewport.getBoundingClientRect().top),
+      )
+      .toBeLessThan(3);
     // A newer snapshot invalidates a selection even without changing clusterId.
     await act(() => useCluster.getState().selectLog({ nodeId: 0, index: 11 }));
     state.nodes[0].snapshotIndex = 110;

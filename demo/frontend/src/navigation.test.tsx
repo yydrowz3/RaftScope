@@ -1,6 +1,7 @@
 import { mockAPI } from "@/test/helpers";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-react";
+import { page } from "vitest/browser";
 import {
   createMemoryHistory,
   createRoute,
@@ -36,13 +37,22 @@ const queryRoute = createRoute({
 const testRouteTree = routeTree.addChildren({ IndexRoute, AboutRoute, queryRoute });
 
 test("navigates home and about under the Query root layout", async () => {
+  await page.viewport(1280, 900);
   const router = createRouter({
     routeTree: testRouteTree,
     history: createMemoryHistory({ initialEntries: ["/"] }),
   });
+  await router.load();
   const screen = await render(<RouterProvider router={router} />);
 
   await expect.element(screen.getByRole("heading", { name: "让共识看得见。" })).toBeVisible();
+  const activePanels = () =>
+    document.querySelectorAll('nav[aria-label="面板导航"] a[data-status="active"]');
+  expect(activePanels()).toHaveLength(0);
+  await screen.getByRole("link", { name: "集群拓扑", exact: true }).click();
+  expect(router.state.location.hash).toBe("cluster");
+  expect(activePanels()).toHaveLength(1);
+  expect(activePanels()[0].textContent).toBe("集群拓扑");
   await screen.getByRole("link", { name: "架构与边界", exact: true }).click();
   await expect.element(screen.getByRole("heading", { name: "架构与演示边界" })).toBeVisible();
   expect(router.state.location.pathname).toBe("/about");

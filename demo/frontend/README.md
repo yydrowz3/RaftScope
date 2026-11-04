@@ -1,24 +1,24 @@
 # KVServer Web 前端
 
-Lab 3/4 Raft 与 KV 可视化演示控制台的前端工程。已完成中文深色控制台、管理员会话、SSE 集群状态、拓扑控制、版本 KV、复制日志与事件时间线。所有生产数据来自真实 Go 后端；四个预设演示已接入启动、进度、取消和失败恢复。
+Lab 3/4 Raft 与 KV 可视化演示控制台的前端工程。已完成支持深浅主题的中文控制台、管理员会话、SSE 集群状态、拓扑控制、版本 KV、复制日志与事件时间线。所有生产数据来自真实 Go 后端；四个预设演示已接入启动、进度、取消和失败恢复。
 
 完整实施范围见 [实施计划](../docs/implementation-plan.md)。依赖版本以 [package.json](./package.json) 和 `pnpm-lock.yaml` 为准。
 
 ## 技术配置
 
-| 能力 | 当前配置 | 接入情况 |
-|---|---|---|
-| 基础框架 | React 19、TypeScript 7、Vite 8 | 已接入 |
-| 编译优化 | React Compiler、Babel / Rolldown 插件 | 已在 Vite 中配置 |
-| 路由 | TanStack Router、文件路由插件 | `/` 控制台、`/about` 架构与边界说明 |
-| HTTP 请求状态 | TanStack Query | 管理会话与 HTTP mutation；401 自动刷新会话 |
-| 共享状态 | Zustand 5 | SSE 快照、连接、500 条事件与日志选择 |
-| 表单 | TanStack Form | 本地登录与 KV 表单；UTF-8 字节与版本校验 |
-| 样式与组件 | Tailwind CSS 4、shadcn `base-nova`、Base UI | 现有深色变量、Button、可访问 Dialog |
-| 图标与字体 | Lucide React、Geist Variable | 图标库已安装，字体已引入 |
-| 样式辅助 | `cn`、class-variance-authority、tw-animate-css | 已用于样式工具与组件配置 |
-| 静态检查与格式 | Oxlint、Oxfmt | 已配置脚本 |
-| 浏览器测试 | Vitest 5、Playwright provider、vitest-browser-react、Chromium | 已统一 Chromium Browser Mode，包含会话、SSE、拓扑、KV、日志和时间线行为测试 |
+| 能力           | 当前配置                                                      | 接入情况                                                                    |
+| -------------- | ------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| 基础框架       | React 19、TypeScript 7、Vite 8                                | 已接入                                                                      |
+| 编译优化       | React Compiler、Babel / Rolldown 插件                         | 已在 Vite 中配置                                                            |
+| 路由           | TanStack Router、文件路由插件                                 | `/` 控制台、`/about` 架构与边界说明                                         |
+| HTTP 请求状态  | TanStack Query                                                | 管理会话与 HTTP mutation；401 自动刷新会话                                  |
+| 共享状态       | Zustand 5                                                     | SSE 快照、连接、500 条事件与日志选择                                        |
+| 表单           | TanStack Form                                                 | 本地登录与 KV 表单；UTF-8 字节与版本校验                                    |
+| 样式与组件     | Tailwind CSS 4、shadcn `base-nova`、Base UI                   | 明暗主题、Card、表单、Dialog、Sheet、Table 与状态组件                       |
+| 图标与字体     | Lucide React、Geist Variable                                  | 图标库已安装，字体已引入                                                    |
+| 样式辅助       | `cn`、class-variance-authority、tw-animate-css                | 已用于样式工具与组件配置                                                    |
+| 静态检查与格式 | Oxlint、Oxfmt                                                 | 已配置脚本                                                                  |
+| 浏览器测试     | Vitest 5、Playwright provider、vitest-browser-react、Chromium | 已统一 Chromium Browser Mode，包含会话、SSE、拓扑、KV、日志和时间线行为测试 |
 
 `@vitest/browser-playwright` 提供组件测试环境；独立的 `@playwright/test` 固定为已安装浏览器匹配的 `1.64.1`，负责真实 Go 后端与 Vite 代理的 E2E。
 
@@ -52,19 +52,19 @@ go run ./cmd/demo
 
 以下命令均在 `demo/frontend` 下执行。
 
-| 命令 | 用途 |
-|---|---|
-| `pnpm dev` | 启动 Vite 开发服务器 |
-| `pnpm build` | 执行 `tsc -b` 类型检查并构建到 `dist/` |
-| `pnpm preview` | 本地预览构建产物，不作为生产服务器 |
-| `pnpm lint` | 使用 Oxlint 检查代码 |
-| `pnpm format` | 使用 Oxfmt 格式化文件，会改写文件 |
-| `pnpm format:check` | 只检查格式 |
-| `pnpm test` | 启动 Vitest 测试，交互模式下通常保持监听 |
-| `pnpm test --run --browser.headless` | 单次运行无头 Chromium 浏览器测试 |
-| `pnpm test:e2e:split` | 构建 dist 后运行独立静态前端 + Go API 的双会话 E2E |
-| `pnpm test:e2e` | 自动启动独立后端和 Vite，运行真实双会话 E2E，结束时清理进程 |
-| `pnpm test:browser` | 使用复用 Vite 配置的浏览器测试入口，支持相同的单次无头参数 |
+| 命令                                 | 用途                                                        |
+| ------------------------------------ | ----------------------------------------------------------- |
+| `pnpm dev`                           | 启动 Vite 开发服务器                                        |
+| `pnpm build`                         | 执行 `tsc -b` 类型检查并构建到 `dist/`                      |
+| `pnpm preview`                       | 本地预览构建产物，不作为生产服务器                          |
+| `pnpm lint`                          | 使用 Oxlint 检查代码                                        |
+| `pnpm format`                        | 使用 Oxfmt 格式化文件，会改写文件                           |
+| `pnpm format:check`                  | 只检查格式                                                  |
+| `pnpm test`                          | 启动 Vitest 测试，交互模式下通常保持监听                    |
+| `pnpm test --run --browser.headless` | 单次运行无头 Chromium 浏览器测试                            |
+| `pnpm test:e2e:split`                | 构建 dist 后运行独立静态前端 + Go API 的双会话 E2E          |
+| `pnpm test:e2e`                      | 自动启动独立后端和 Vite，运行真实双会话 E2E，结束时清理进程 |
+| `pnpm test:browser`                  | 使用复用 Vite 配置的浏览器测试入口，支持相同的单次无头参数  |
 
 当前环境已安装 Playwright 和 Chromium，直接使用现有安装执行测试，无需重复安装。以下命令仅用于新环境或浏览器缺失时：
 
@@ -87,7 +87,7 @@ pnpm test --run --browser.headless
 src/
 ├── main.tsx                 # 创建 Router，挂载 RouterProvider
 ├── routeTree.gen.ts         # 路由插件生成，不手动编辑
-├── index.css                # Tailwind、主题变量、字体与全局样式
+├── index.css                # Tailwind 导入、主题变量、字体与基础设置
 ├── routes/
 │   ├── __root.tsx           # 根布局与 QueryClientProvider
 │   ├── index.tsx            # 实时控制台
@@ -105,7 +105,10 @@ src/
 
 - Vite 和 TypeScript 都已配置 `@/` 指向 `src/`；组件生成规则见 `components.json`。
 - 文件路由插件负责生成路由树，并已启用自动代码分割；新增页面修改 `routes/`，不编辑生成文件。
-- UI 沿用现有 Base UI、shadcn 和 Tailwind 配置。全局 CSS 包含明暗主题变量，应用根元素已启用 `.dark`，支持窄屏、键盘操作、焦点提示与减少动画偏好。
+- UI 沿用 Base UI、shadcn `base-nova` 和 Tailwind CSS 4。布局、响应式、状态和控件样式直接写在组件的 `className` 中；复用 `cn` 与组件 variants。`index.css` 仅保留框架导入、主题变量和基础设置，不添加业务选择器或业务 `@apply` 样式集合。
+- 顶栏主题菜单提供浅色、深色和跟随系统，首次跟随系统。仅主题偏好持久化到 `raft-lab-theme`；存储被禁用时切换仍然生效。HTML 入口在应用模块加载前恢复主题，ThemeProvider 统一管理 `html.dark` 与 `color-scheme`，Portal 弹窗跟随主题。
+- 桌面侧栏在小于 768px 时变为 Sheet 导航；小于 1280px 时业务面板单列。日志表与时间线独立滚动，支持键盘焦点与减少动画偏好。主题切换保留表单、会话、Query 缓存和 SSE 连接。
+- 基础组件优先使用 `components/ui` 中的 shadcn 实现；拓扑 SVG 保留业务绘制。新增动态 Tailwind 状态使用完整类名映射，不拼接类名片段。
 
 ## 状态与通信分工
 
@@ -141,7 +144,6 @@ pnpm test:browser --run --browser.headless --reporter=json --outputFile=/tmp/raf
 ```
 
 未自动升级 Node 或安装浏览器；如失败报告器持续阻塞常规诊断，再更新工具链并同步版本记录。
-
 
 ## 演示操作顺序
 

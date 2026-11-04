@@ -47,7 +47,7 @@ test("visitors observe real progress but cannot start or cancel", async () => {
     .toBeDisabled();
   await expect
     .element(screen.getByRole("progressbar", { name: "演示进度" }))
-    .toHaveAttribute("value", "0.57");
+    .toHaveAttribute("aria-valuenow", "57");
   await expect
     .element(screen.getByText("等待真实 InstallSnapshot 与状态机安装", { exact: true }))
     .toBeVisible();
