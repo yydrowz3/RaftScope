@@ -4,9 +4,9 @@ SHELL := /bin/bash
 .NOTPARALLEL:
 DEMO_DIR := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
 
-.PHONY: help dev deps test test-backend test-frontend test-browser test-e2e build smoke
+.PHONY: help dev deps test test-backend test-frontend test-browser test-e2e build smoke render-build validate-render
 help:
-	@echo 'make -C demo dev|test|build|smoke'
+	@echo 'make -C demo dev|test|build|smoke|render-build|validate-render'
 deps:
 	cd "$(DEMO_DIR)frontend" && pnpm install --frozen-lockfile
 dev: deps
@@ -27,3 +27,7 @@ build: test-frontend
 	cp -R "$(DEMO_DIR)frontend/dist/." "$(DEMO_DIR)build/web/"
 smoke:
 	cd "$(DEMO_DIR)" && python3 scripts/smoke.py --binary build/demo --static-dir build/web
+render-build:
+	bash "$(DEMO_DIR)scripts/render-build.sh"
+validate-render:
+	bash "$(DEMO_DIR)scripts/validate-render.sh"

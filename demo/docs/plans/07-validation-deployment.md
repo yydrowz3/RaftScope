@@ -2,7 +2,7 @@
 
 前置：[06](./06-scenarios.md) 完成。阅读 [每步提交约定](./README.md)。本计划 4 步，每步验收后立即单独提交。
 
-范围修订（2026-11-04）：按用户要求取消 Docker 实现、镜像构建和容器验收；保留本地打包、CI、Render 原生 Go 部署配置与交付文档。原容器验收不再作为任何步骤的前置条件。
+范围修订（2026-11-04）：按用户要求取消 Docker 实现、镜像构建和容器验收；保留本地打包、Render 原生 Go 部署配置与交付文档；按本轮用户指示取消 CI 工作流。原容器验收不再作为任何步骤的前置条件。
 
 目标：交付可重复构建、本地验证通过并具备 Render 原生 Go 部署配置的演示项目。交付截至本地验收与部署文档，不创建 Render 服务、不执行线上部署或上线验证，不要求线上 URL、Render 账号或远程流水线执行结果。
 
@@ -38,22 +38,20 @@
 📦 build(demo): package the console and backend for local runs
 ```
 
-## 07.3 CI 与 Render Blueprint
+## 07.3 Render Blueprint（CI 工作流已取消）
 
-- 添加仅对演示、相关文档和构建配置变化触发的 CI；不把原课程所有实验构建混入演示流水线。
-- 流水线分后端 race、前端类型/构建、Vitest Chromium、E2E 与本地构建产物冒烟检查，缓存键包含锁文件与工具版本。
-- CI 复现当前 Node/pnpm；全新 runner 按需安装浏览器与系统依赖，不改变本地安装。实际 Node 不兼容时按用户约定报告，再确定版本变更。
+- 按用户要求不实现 CI 工作流；后端、前端、组件、E2E 和本地冒烟通过既有 Make 命令验收。已有测试入口继续保留。
 - 仓库根目录创建 `render.yaml`：单个 web、`runtime: go`、`plan: free`、单实例、`healthCheckPath: /healthz`，不挂磁盘；显式声明原生构建与启动命令、STATIC_DIR，不配置容器字段。
 - 原生构建需明确提供和校验上述 Node/pnpm/Go 版本，先构建前端，再编译后端；运行时只启动 Go 服务。验证跨语言构建所需工具可用性，不假设原生环境自动包含全部工具。[Render Blueprint 官方字段](https://render.com/docs/blueprint-spec)
 - ADMIN_PASSWORD 为手工填写的非同步 secret，无默认值、不生成在前端；设置生产 Cookie 配置与 PORT 监听方式，关闭不必要的自动扩容。
 - 使用 Render Blueprint schema 或官方验证工具检查配置；记录实际验证方式，不把 YAML 可解析等同平台配置有效。
 
-验收：在本地实际运行流水线对应检查并通过，工作流语法与 Blueprint 验证通过，即可提交本步骤的 CI 配置。当前不自动 push，远程流水线运行不属于本计划验收条件；记录实际本地结果，不编造远程执行结果，也不因未运行远程 CI 阻塞本步骤完成。
+验收：本地实际执行原生构建命令、打包冒烟与官方 JSON Schema 校验；复用已通过的本地测试记录。无需创建、验证或运行 CI 工作流。只提交配置和本地证据，不 push、不创建 Render 服务，不把线上结果列为验收条件。
 
 提交标题：
 
 ```text
-👷 ci(demo): validate builds and configure Render deployment
+📦 build(demo): configure native Render deployment
 ```
 
 ## 07.4 交付文档与本地验收

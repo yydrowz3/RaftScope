@@ -2,7 +2,7 @@
 
 执行入口：[子计划索引与每步提交约定](./plans/README.md)。本计划拆为 8 份子计划、31 个步骤，按编号依次执行；每完成并验收一个步骤，立即创建一次符合英文提交规范的本地 Git 提交，再进入下一步。
 
-范围修订（2026-11-04）：取消 Docker、镜像构建及容器验收，保留本地打包/测试、CI、Render 原生 Go 配置与部署文档。后续验收以该范围和子计划索引为准。
+范围修订（2026-11-04）：取消 Docker、镜像构建及容器验收，保留本地打包/测试、Render 原生 Go 配置与部署文档；CI 工作流按后续用户指示取消。后续验收以该范围和子计划索引为准。
 
 ## 1. 目标与已确定的范围
 
@@ -90,7 +90,7 @@ Render 免费服务存在空闲休眠、冷启动和本地数据丢失限制，�
 - TanStack Query 负责登录会话查询、HTTP 操作及请求状态；SSE 集群数据只进入 Zustand，避免与 Query 缓存维护两份相互竞争的集群状态。管理员登录、注销或收到 `401` 后刷新会话查询。
 - TanStack Form 负责登录和 KV 表单的输入、校验及提交协调；组件 `useState` 负责弹窗、筛选和暂停滚动等局部交互。密码不进入全局 store 或持久化存储。
 - 使用原生 `fetch` 与 `EventSource` 连接后端。路由代码放在 `src/routes/`，演示业务放在 `src/features/`，不手动修改 `routeTree.gen.ts`。
-- 开发、CI 与原生部署构建沿用当前 Node.js `20.19.2`，并固定 pnpm 版本；先在当前版本执行启动、构建与测试，仅在实际出现 Node 兼容性错误时提示更新，不仅凭依赖的 `engines` 声明要求提前升级。当前环境已安装 Playwright 和 Chromium，无需重复安装；安装完成不代表业务测试已经通过。
+- 开发与原生部署构建沿用当前 Node.js `20.19.2`，并固定 pnpm 版本；先在当前版本执行启动、构建与测试，仅在实际出现 Node 兼容性错误时提示更新，不仅凭依赖的 `engines` 声明要求提前升级。当前环境已安装 Playwright 和 Chromium，无需重复安装；安装完成不代表业务测试已经通过。
 
 前端开发与命令说明见 [frontend/README.md](../frontend/README.md)。
 
@@ -215,7 +215,7 @@ Render 官方 Go 示例使用 SSE，可采用这一通信方式。[Render Go 示
 - Blueprint 中的管理员密码使用手动填写的 secret，不提供默认值；部署配置按官方字段校验。[Blueprint 配置](https://render.com/docs/blueprint-spec)
 - 接收 SIGTERM 后停止接受新操作、取消演示和订阅，并在 10 秒内退出。
 - stdout 输出结构化日志，记录请求结果、集群控制、演示失败和异常，不记录密码、Cookie 或完整 KV 值。
-- 后续提供 `make dev`、`make test`、`make build`、`make smoke`，以及从仓库连接到 Render、配置密码、首次访问和冷启动说明。前端现有命令为 `pnpm dev`、`pnpm build`、`pnpm lint`、`pnpm format`、`pnpm format:check`、`pnpm preview`、`pnpm test` 和 `pnpm test:browser`；CI 使用 `pnpm test --run --browser.headless` 单次执行浏览器测试。00.2 已统一两个测试入口，独立 browser 配置复用 Vite 的插件、别名与 Chromium 实例；基础导航和 Query 根布局测试已通过。格式检查只运行检查命令，不自动改写源码。
+- 后续提供 `make dev`、`make test`、`make build`、`make smoke`，以及从仓库连接到 Render、配置密码、首次访问和冷启动说明。前端现有命令为 `pnpm dev`、`pnpm build`、`pnpm lint`、`pnpm format`、`pnpm format:check`、`pnpm preview`、`pnpm test` 和 `pnpm test:browser`；本地使用 `pnpm test --run --browser.headless` 单次执行浏览器测试。00.2 已统一两个测试入口，独立 browser 配置复用 Vite 的插件、别名与 Chromium 实例；基础导航和 Query 根布局测试已通过。格式检查只运行检查命令，不自动改写源码。
 
 ## 5. 实施顺序、测试与验收
 
@@ -225,7 +225,7 @@ Render 官方 Go 示例使用 SSE，可采用这一通信方式。[Render Go 示
 2. **API 与观测**：完成超时客户端、管理员会话、状态与事件接口、资源限制。
 3. **可视化控制台**：基于现有 Router、Query、Form、Zustand 与 UI 配置，完成四个面板、权限状态、重连和错误提示，替换示例页面。
 4. **预设演示**：完成四个流程、取消、失败清理和操作互斥。
-5. **部署准备与本地交付**：完成本地打包、原生 Blueprint、CI、部署文档及本地验收，不执行 Render 上线验证。
+5. **部署准备与本地交付**：完成本地打包、原生 Blueprint、部署文档及本地验收，不执行 Render 上线验证。
 
 各阶段以前一阶段的测试通过为进入条件；保留已有未提交文件，不修改课程代码。用户指定执行子计划后，每个步骤验收通过即单独本地提交，标题与正文使用英文，格式参考 [提交规范](../../docs/commit-conventions.md)，具体标题见对应子计划。测试失败或步骤未完成不得标记通过；不自动推送仓库。初次拆分仅生成文档；后续实现与提交以用户指定的子计划为准。
 
@@ -246,7 +246,7 @@ Render 官方 Go 示例使用 SSE，可采用这一通信方式。[Render Go 示
 - 配额、并发上限、日志容量限制和演示互斥正常生效。
 - 前端组件与交互测试沿用已配置的 Vitest Browser Mode、`@vitest/browser-playwright` 与 vitest-browser-react，在 Chromium 中执行；当前环境已安装 Playwright 和 Chromium，直接使用。仅新环境或浏览器缺失时执行 `pnpm exec playwright install chromium`，Linux CI 可加 `--with-deps`。00.2 已添加基础导航及 Query 根布局测试，集群业务测试仍待后续实现。
 - 完整前后端流程另用独立 Playwright Test 验证登录、读写、版本冲突、四个演示、访客同步观看、文件路由直接访问和断线重连；实施该测试阶段时添加开发依赖 `@playwright/test` 与测试配置。当前未安装 `@playwright/test`，不能把 Vitest 的 Playwright provider 当作完整 E2E 测试套件。
-- CI 运行后端测试与 race 检查、前端类型检查与构建、Vitest 浏览器测试、完整前后端流程测试、本地二进制与静态产物构建、进程冒烟测试。`pnpm build` 已包含 `tsc -b` 类型检查；业务测试必须实际存在并通过，不能用无测试退出成功替代验收。
+- 按用户要求不实现 CI 工作流。本地 Make 入口运行后端测试与 race 检查、前端类型检查与构建、Vitest 浏览器测试、完整前后端流程测试、本地二进制与静态产物构建、进程冒烟测试。`pnpm build` 已包含 `tsc -b` 类型检查；业务测试必须实际存在并通过，不能用无测试退出成功替代验收。
 
 ### 最终验收
 
@@ -259,4 +259,4 @@ Render 官方 Go 示例使用 SSE，可采用这一通信方式。[Render Go 示
 - 交付源码、锁文件、测试、本地构建脚本、原生 Render Blueprint、架构/API/部署文档和演示操作说明。
 - Render 服务创建、实际部署、线上 URL 与线上验证不在当前范围；完成上述本地验收及部署准备后即可标记计划完成，不因缺少线上结果阻塞交付。
 
-当前环境已安装 Playwright 和 Chromium，后续检查直接使用现有工具及 Node.js `20.19.2`；只有实际运行出现 Node 兼容性错误时才提示更新。新建 CI 环境按需安装浏览器与系统依赖。本地进程与浏览器检查以实际执行结果为准；交付结果表述为“可部署版本”，不执行或声称完成 Render 上线验证。
+当前环境已安装 Playwright 和 Chromium，后续检查直接使用现有工具及 Node.js `20.19.2`；只有实际运行出现 Node 兼容性错误时才提示更新。新建测试环境按需安装浏览器与系统依赖。本地进程与浏览器检查以实际执行结果为准；交付结果表述为“可部署版本”，不执行或声称完成 Render 上线验证。
