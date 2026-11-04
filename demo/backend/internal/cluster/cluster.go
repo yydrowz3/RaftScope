@@ -327,3 +327,36 @@ func (c *Cluster) Close() {
 		c.retire(g)
 	}
 }
+
+// Observation captures one generation and drains its bounded, nonblocking Raft
+// hints. The observer never proposes commands or calls back under algorithm locks.
+func (c *Cluster) Observation() (State, []raft.Event) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	g := c.current
+	if g == nil {
+		return State{}, nil
+	}
+	g.mu.RLock()
+	nodes := g.nodes
+	recent := append([]Outcome{}, g.recent...)
+	g.mu.RUnlock()
+	state := State{ClusterID: g.id, Network: g.net.Snapshot(), RecentOperations: recent}
+	events := make([]raft.Event, 0)
+	for id, n := range nodes {
+		if n == nil {
+			continue
+		}
+		state.Nodes[id] = n.State()
+		for range 128 {
+			select {
+			case e := <-n.Events():
+				events = append(events, e)
+			default:
+				goto drained
+			}
+		}
+	drained:
+	}
+	return state, events
+}

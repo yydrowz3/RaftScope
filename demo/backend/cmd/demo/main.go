@@ -10,8 +10,10 @@ import (
 	"syscall"
 	"time"
 
+	"kvserver-demo/internal/cluster"
 	"kvserver-demo/internal/config"
 	"kvserver-demo/internal/httpapi"
+	"kvserver-demo/internal/observe"
 )
 
 func main() {
@@ -27,11 +29,18 @@ func run(logger *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	business, err := cluster.New(cluster.Config{})
+	if err != nil {
+		return err
+	}
+	defer business.Close()
+	observer := observe.New(business)
+	defer observer.Close()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	server := &http.Server{
 		Addr:              cfg.Address,
-		Handler:           httpapi.NewHandler(httpapi.Options{Auth: cfg.Auth}),
+		Handler:           httpapi.NewHandler(httpapi.Options{Auth: cfg.Auth, Observer: observer}),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	done := make(chan error, 1)

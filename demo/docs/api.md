@@ -5,7 +5,7 @@
 [`src/types/api.ts`](../frontend/src/types/api.ts)。内部算法接口位于
 [`internal/core/interfaces.go`](../backend/internal/core/interfaces.go)。
 
-当前只实现 `GET /healthz`；业务路由、鉴权、输入校验和 SSE 在子计划 04 接入，演示执行在 06 接入。定义类型不表示已实现集群；目前其他路径返回标准 HTTP 404。
+已实现健康检查、管理员会话、`GET /api/state` 和 `GET /api/events`。KV/控制路由在 04.3 接入，演示执行在 06 接入。
 
 ## 编码与通用规则
 
@@ -159,6 +159,6 @@ data: {"clusterId":"cluster-example","sequence":1,"time":"2026-11-04T00:00:00Z",
 
 - 服务端保留最近 500 条事件。新连接/重连先发 state，再按序发送当前集群保留事件，随后持续更新；不承诺 Last-Event-ID 断点续传。前端按 clusterId+sequence 去重并裁剪到 500 条。
 - 每 15 秒发送 `: heartbeat` 注释及空行，flush 后保持连接；注释不改变状态、不消耗事件序号。
-- 最多 20 条 SSE 连接；超额在响应头开始前返回 `429 + RATE_LIMITED`。慢客户端队列满时断开，不阻塞共识，浏览器重连重新获取完整状态。
+- 最多 20 条 SSE 连接；超额在响应头开始前返回 `429 + RATE_LIMITED`。慢客户端队列（8 个批次）满时断开，不阻塞共识，浏览器重连重新获取完整状态。重置时丢弃尚未发送的旧批次，发送 reset 后结束旧订阅，自动重连可获取新集群历史。每次流写入最多 2 秒。
 - state/reset 没有事件序号。收到任一新 clusterId 都清空旧数据；断开时保留最后快照并标记过期。
 - Cookie 与 HTTP 同源；SSE 集群状态只进入 Zustand，会话及 HTTP 操作状态由 Query 管理。

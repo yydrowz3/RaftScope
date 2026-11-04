@@ -8,12 +8,17 @@ import (
 
 	"kvserver-demo/internal/api"
 	"kvserver-demo/internal/auth"
+	"kvserver-demo/internal/observe"
 )
 
-type Options struct{ Auth auth.Config }
+type Options struct {
+	Auth     auth.Config
+	Observer *observe.Hub
+}
 type Server struct {
-	mux  *http.ServeMux
-	auth *auth.Manager
+	mux      *http.ServeMux
+	auth     *auth.Manager
+	observer *observe.Hub
 }
 
 func NewHandler(options ...Options) *Server {
@@ -21,8 +26,12 @@ func NewHandler(options ...Options) *Server {
 	if len(options) > 0 {
 		opts = options[0]
 	}
-	s := &Server{mux: http.NewServeMux(), auth: auth.New(opts.Auth)}
+	s := &Server{mux: http.NewServeMux(), auth: auth.New(opts.Auth), observer: opts.Observer}
 	s.mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, api.HealthResponse{Status: "ok"}) })
+	if s.observer != nil {
+		s.mux.HandleFunc("GET /api/state", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, s.observer.State()) })
+		s.mux.HandleFunc("GET /api/events", s.events)
+	}
 	s.mux.HandleFunc("GET /api/auth/session", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, s.auth.Session(r)) })
 	s.mux.HandleFunc("POST /api/auth/login", s.login)
 	s.mux.Handle("POST /api/auth/logout", s.admin(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
