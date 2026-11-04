@@ -1,4 +1,4 @@
-// Package transport provides a three-node, partitionable in-memory RPC network.
+// Package transport provides a five-node, partitionable in-memory RPC network.
 // Every request and reply crosses a gob copy boundary.
 package transport
 
@@ -13,9 +13,7 @@ import (
 	"kvserver-demo/internal/core"
 )
 
-const NodeCount = 3
-
-type Matrix [NodeCount][NodeCount]bool
+type Matrix [core.NodeCount][core.NodeCount]bool
 
 var (
 	ErrInvalidNode  = errors.New("invalid node ID")
@@ -41,7 +39,7 @@ type Snapshot struct {
 
 type Network struct {
 	mu       sync.Mutex
-	nodes    [NodeCount]*Endpoint
+	nodes    [core.NodeCount]*Endpoint
 	links    Matrix
 	stats    Stats
 	ctx      context.Context
@@ -81,7 +79,7 @@ func New() *Network {
 	return n
 }
 
-func validID(id core.NodeID) bool { return id >= 0 && id < NodeCount }
+func validID(id core.NodeID) bool { return id >= 0 && id < core.NodeCount }
 
 // Register rejects replacement of a running endpoint. Handlers must honor the
 // supplied context and own all arguments after dispatch. No network lock is
@@ -132,7 +130,7 @@ func (n *Network) Close() {
 	if !n.closed {
 		n.closed = true
 		n.cancel(ErrClosed)
-		n.nodes = [NodeCount]*Endpoint{}
+		n.nodes = [core.NodeCount]*Endpoint{}
 	}
 	n.mu.Unlock()
 	n.calls.Wait()

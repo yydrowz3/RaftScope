@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -56,12 +57,18 @@ func TestKVRoutesAndControls(t *testing.T) {
 	}
 	expectCode(t, request(s, "GET", "/api/kv?key=missing", "", cookie, ""), 404, api.NoKey)
 	expectCode(t, request(s, "PUT", "/api/kv", `{"key":"hello","value":"x","version":"0"}`, cookie, "http://demo.test"), 409, api.VersionConflict)
-	for _, path := range []string{"/api/nodes/0/stop", "/api/nodes/0/stop", "/api/nodes/0/start", "/api/nodes/0/start"} {
+	for _, path := range []string{"/api/nodes/0/stop", "/api/nodes/0/stop", "/api/nodes/0/start", "/api/nodes/0/start", "/api/nodes/3/stop", "/api/nodes/3/start", "/api/nodes/4/stop", "/api/nodes/4/start"} {
 		if w := request(s, "POST", path, "", cookie, "http://demo.test"); w.Code != 200 {
 			t.Fatal(w.Body)
 		}
 	}
-	matrix := `{"links":[[true,false,false],[false,true,true],[false,true,true]]}`
+	links := c.State().Network.Links
+	links[0][1], links[1][0] = false, false
+	encoded, err := json.Marshal(api.NetworkRequest{Links: api.NetworkMatrix(links)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	matrix := string(encoded)
 	w = request(s, "PUT", "/api/network", matrix, cookie, "http://demo.test")
 	if w.Code != 200 || c.State().Network.Links[0][1] {
 		t.Fatal(w.Body)
@@ -82,7 +89,7 @@ func TestBusinessValidation(t *testing.T) {
 	for _, query := range []string{"", "?key=a&key=b", "?key=", "?key=%zz"} {
 		expectCode(t, request(s, "GET", "/api/kv"+query, "", cookie, ""), 400, api.InvalidArgument)
 	}
-	for _, id := range []string{"3", "-1", "00", "a"} {
+	for _, id := range []string{"5", "-1", "00", "01", "+1", "1.0", "a", "999999999999999999999"} {
 		expectCode(t, request(s, "POST", "/api/nodes/"+id+"/start", "", cookie, "http://demo.test"), 400, api.InvalidArgument)
 	}
 	for _, body := range []string{`{}`, `{"links":null}`, `{"links":[[true]]}`, `{"links":[[true,true,true],[true,true,true],[true,true,true],[true,true,true]]}`, `{"links":[[true,false,true],[true,true,true],[true,true,true]]}`, `{"links":[[false,true,true],[true,true,true],[true,true,true]]}`, `{"links":[[true,null,true],[true,true,true],[true,true,true]]}`, `{"links":[[true,1,true],[true,true,true],[true,true,true]]}`} {
@@ -93,7 +100,7 @@ func TestBusinessValidation(t *testing.T) {
 }
 func TestTimeoutCancellationAndHealth(t *testing.T) {
 	s, cookie, c := apiFixture(t, cluster.Config{Seed: 714})
-	for i := 0; i < 3; i++ {
+	for i := 0; i < core.NodeCount; i++ {
 		c.StopNode(core.NodeID(i))
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Millisecond)
@@ -144,5 +151,67 @@ func TestHTTPWriteUnknown(t *testing.T) {
 	}
 	if c.State().RecentOperations[0].Result.Code != client.WriteUnknown {
 		t.Fatal("history lost uncertainty")
+	}
+}
+
+func TestFiveNodeStateAndNetworkValidation(t *testing.T) {
+	s, cookie, c := apiFixture(t, cluster.Config{Seed: 715})
+	w := request(s, "GET", "/api/state", "", nil, "")
+	var state api.ClusterState
+	if err := json.Unmarshal(w.Body.Bytes(), &state); err != nil {
+		t.Fatal(err)
+	}
+	if w.Code != 200 || len(state.Nodes) != 5 || len(state.Network.Links) != 5 {
+		t.Fatal(w.Body)
+	}
+	for id, node := range state.Nodes {
+		if int(node.ID) != id || !node.Running {
+			t.Fatal(state.Nodes)
+		}
+	}
+	full := func() [][]any {
+		links := make([][]any, core.NodeCount)
+		for i := range links {
+			links[i] = make([]any, core.NodeCount)
+			for j := range links[i] {
+				links[i][j] = true
+			}
+		}
+		return links
+	}
+	cases := []struct {
+		name   string
+		change func([][]any) [][]any
+	}{
+		{"short rows", func(m [][]any) [][]any { return m[:len(m)-1] }},
+		{"extra rows", func(m [][]any) [][]any { return append(m, m[0]) }},
+		{"short columns", func(m [][]any) [][]any { m[4] = m[4][:4]; return m }},
+		{"extra columns", func(m [][]any) [][]any { m[4] = append(m[4], true); return m }},
+		{"null row", func(m [][]any) [][]any { m[4] = nil; return m }},
+		{"null cell", func(m [][]any) [][]any { m[4][3] = nil; return m }},
+		{"numeric cell", func(m [][]any) [][]any { m[4][3] = 1; return m }},
+		{"asymmetric", func(m [][]any) [][]any { m[4][3] = false; return m }},
+		{"false diagonal", func(m [][]any) [][]any { m[4][4] = false; return m }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			before := c.State().Network.Links
+			data, err := json.Marshal(map[string]any{"links": tc.change(full())})
+			if err != nil {
+				t.Fatal(err)
+			}
+			expectCode(t, request(s, "PUT", "/api/network", string(data), cookie, "http://demo.test"), 400, api.InvalidArgument)
+			if c.State().Network.Links != before {
+				t.Fatal("invalid request changed network")
+			}
+		})
+	}
+	for _, id := range []int{3, 4} {
+		for _, action := range []string{"stop", "start"} {
+			w := request(s, "POST", "/api/nodes/"+strconv.Itoa(id)+"/"+action, "", cookie, "http://demo.test")
+			if w.Code != 200 || c.State().Nodes[id].Running != (action == "start") {
+				t.Fatal(w.Body)
+			}
+		}
 	}
 }

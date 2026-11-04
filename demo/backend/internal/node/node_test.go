@@ -32,12 +32,12 @@ func wait(t *testing.T, description string, condition func() bool) {
 		}
 	}
 }
-func nodes(t *testing.T) (*transport.Network, [3]*Node, [3]*storage.Memory) {
+func nodes(t *testing.T) (*transport.Network, [core.NodeCount]*Node, [core.NodeCount]*storage.Memory) {
 	t.Helper()
 	t.Log("node fixture seed=2026110301")
 	net := transport.New()
-	var nodes [3]*Node
-	var stores [3]*storage.Memory
+	var nodes [core.NodeCount]*Node
+	var stores [core.NodeCount]*storage.Memory
 	for id := range nodes {
 		stores[id] = storage.New()
 		n, err := New(Config{ID: core.NodeID(id), Storage: stores[id], Network: net, Random: rand.New(rand.NewSource(2026110301 + int64(id)*1009))})
@@ -54,7 +54,7 @@ func nodes(t *testing.T) (*transport.Network, [3]*Node, [3]*storage.Memory) {
 	})
 	return net, nodes, stores
 }
-func leader(t *testing.T, nodes [3]*Node) int {
+func leader(t *testing.T, nodes [core.NodeCount]*Node) int {
 	t.Helper()
 	index := -1
 	wait(t, "node leader election", func() bool {
@@ -138,7 +138,7 @@ func TestNodeStopReleasesAcceptedRequest(t *testing.T) {
 	if stats := all[id].Stats(); stats.ActiveRequests != 0 || stats.RSM.Waiters != 0 || stats.RSM.ActiveTasks != 0 {
 		t.Fatal(stats)
 	}
-	if _, err := all[(id+1)%3].Submit(context.Background(), kv.Command{Operation: kv.Get, Key: "k"}); err == nil || !errors.Is(err, raft.ErrNotLeader) {
+	if _, err := all[(id+1)%core.NodeCount].Submit(context.Background(), kv.Command{Operation: kv.Get, Key: "k"}); err == nil || !errors.Is(err, raft.ErrNotLeader) {
 		t.Fatalf("follower served local Get: %v", err)
 	}
 }

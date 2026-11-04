@@ -230,7 +230,7 @@ func TestPartitionDropsInFlightResponse(t *testing.T) {
 
 func TestValidationAndUndeliverableRequests(t *testing.T) {
 	n := newNetwork(t)
-	for _, id := range []core.NodeID{-1, 3} {
+	for _, id := range []core.NodeID{-1, core.NodeCount} {
 		if _, err := n.Register(id, &handler{}); !errors.Is(err, ErrInvalidNode) {
 			t.Fatalf("Register(%d) = %v", id, err)
 		}
@@ -242,7 +242,7 @@ func TestValidationAndUndeliverableRequests(t *testing.T) {
 	if _, err := n.Register(0, &handler{}); !errors.Is(err, ErrRegistered) {
 		t.Fatalf("duplicate registration = %v", err)
 	}
-	if _, err := source.Peer(3); !errors.Is(err, ErrInvalidNode) {
+	if _, err := source.Peer(core.NodeCount); !errors.Is(err, ErrInvalidNode) {
 		t.Fatalf("invalid destination = %v", err)
 	}
 	initial := n.Snapshot().Links
@@ -282,7 +282,7 @@ func TestValidationAndUndeliverableRequests(t *testing.T) {
 
 func TestConcurrentCallsAndTopologyChanges(t *testing.T) {
 	n := newNetwork(t)
-	endpoints := [NodeCount]*Endpoint{}
+	endpoints := [core.NodeCount]*Endpoint{}
 	for id := range endpoints {
 		endpoints[id] = register(t, n, core.NodeID(id), &handler{})
 	}
@@ -290,7 +290,7 @@ func TestConcurrentCallsAndTopologyChanges(t *testing.T) {
 	start := make(chan struct{})
 	var wg sync.WaitGroup
 	for worker := 0; worker < 8; worker++ {
-		p := connect(t, endpoints[worker%NodeCount], core.NodeID((worker+1)%NodeCount))
+		p := connect(t, endpoints[worker%core.NodeCount], core.NodeID((worker+1)%core.NodeCount))
 		wg.Add(1)
 		go func() {
 			defer wg.Done()

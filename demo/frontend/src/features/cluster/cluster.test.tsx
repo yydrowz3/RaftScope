@@ -123,3 +123,75 @@ test("scenario exclusivity retains reset while disabling manual controls", async
     .toBeDisabled();
   await expect.element(screen.getByRole("button", { name: "重置集群", exact: true })).toBeEnabled();
 });
+
+test("five nodes expose ten links, high node IDs and full-network restoration", async () => {
+  const api = mockAPI(admin);
+  const original = api.fetcher.getMockImplementation()!;
+  api.fetcher.mockImplementation(async (input, init) =>
+    String(input).startsWith("/api/nodes/") || String(input) === "/api/network"
+      ? json(clusterState())
+      : original(input, init),
+  );
+  const screen = await loaded();
+  expect(document.querySelectorAll("article[aria-label^='节点 ']")).toHaveLength(5);
+  expect(document.querySelectorAll("svg[aria-labelledby='topology-title'] circle")).toHaveLength(5);
+  expect(
+    document.querySelector("[aria-label='链路控制']")?.querySelectorAll("button"),
+  ).toHaveLength(10);
+  await expect.element(screen.getByText("5 / 5 在线", { exact: true })).toBeVisible();
+  for (const id of [3, 4]) {
+    await screen.getByRole("button", { name: `停止节点 ${id}`, exact: true }).click();
+    const stopped = clusterState();
+    stopped.nodes[id].running = false;
+    await act(() => stream().send("state", stopped));
+    await expect
+      .element(screen.getByRole("button", { name: `启动节点 ${id}`, exact: true }))
+      .toBeEnabled();
+    await screen.getByRole("button", { name: `启动节点 ${id}`, exact: true }).click();
+    await act(() => stream().send("state", clusterState()));
+    await expect
+      .element(screen.getByRole("button", { name: `停止节点 ${id}`, exact: true }))
+      .toBeEnabled();
+  }
+  await screen.getByRole("button", { name: "断开链路 3 ↔ 4" }).click();
+  const sentLinks = () =>
+    JSON.parse(
+      String(
+        api.fetcher.mock.calls.filter(([url]) => String(url) === "/api/network").at(-1)?.[1]?.body,
+      ),
+    ).links as boolean[][];
+  await expect
+    .poll(() => api.fetcher.mock.calls.filter(([url]) => String(url) === "/api/network").length)
+    .toBe(1);
+  expect(sentLinks()).toHaveLength(5);
+  expect(sentLinks()[3][4]).toBe(false);
+  expect(sentLinks()[4][3]).toBe(false);
+  const partitioned = clusterState();
+  partitioned.network.links[3][4] = partitioned.network.links[4][3] = false;
+  await act(() => stream().send("state", partitioned));
+  await expect.element(screen.getByRole("button", { name: "恢复链路 3 ↔ 4" })).toBeEnabled();
+  await screen.getByRole("button", { name: "恢复全部连通", exact: true }).click();
+  await expect
+    .poll(() => api.fetcher.mock.calls.filter(([url]) => String(url) === "/api/network").length)
+    .toBe(2);
+  expect(sentLinks()).toEqual(Array.from({ length: 5 }, () => Array<boolean>(5).fill(true)));
+  await act(() => stream().send("state", clusterState()));
+  await expect.element(screen.getByRole("button", { name: "断开链路 3 ↔ 4" })).toBeEnabled();
+});
+
+test("topology and filters follow the received membership", async () => {
+  const state = clusterState();
+  state.nodes = state.nodes.slice(0, 4);
+  state.network.links = state.network.links.slice(0, 4).map((row) => row.slice(0, 4));
+  const screen = await loaded(state);
+  expect(document.querySelectorAll("svg[aria-labelledby='topology-title'] circle")).toHaveLength(4);
+  expect(
+    document.querySelector("[aria-label='链路控制']")?.querySelectorAll("button"),
+  ).toHaveLength(6);
+  await expect.element(screen.getByText("4 / 4 在线", { exact: true })).toBeVisible();
+  expect(
+    Array.from(
+      document.querySelector<HTMLSelectElement>("select[aria-label='节点筛选']")!.options,
+    ).map((option) => option.value),
+  ).toEqual(["all", "cluster", "0", "1", "2", "3"]);
+});

@@ -2,7 +2,11 @@
 // Types do not imply that the associated business routes are implemented yet.
 package api
 
-import "time"
+import (
+	"time"
+
+	"kvserver-demo/internal/core"
+)
 
 type NodeID int
 
@@ -95,7 +99,7 @@ type NodeState struct {
 }
 
 // The matrix is symmetric with true diagonal; IDs index its rows and columns.
-type NetworkMatrix [3][3]bool
+type NetworkMatrix [core.NodeCount][core.NodeCount]bool
 
 type NetworkRequest struct {
 	Links NetworkMatrix `json:"links"`

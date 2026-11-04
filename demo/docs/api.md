@@ -11,7 +11,7 @@
 
 - HTTP 请求与响应使用 JSON，字段 camelCase；SSE 使用 `text/event-stream`。
 - 除明确允许 `null` 的字段外，字段必填。空数组/对象输出 `[]`、`{}`，不输出 `null`。
-- 节点 ID 为数字 `0 | 1 | 2`；索引、任期、计数与毫秒耗时为非负整数。时间为 RFC 3339 UTC 字符串。
+- 节点 ID 为数字 `0 | 1 | 2 | 3 | 4`；索引、任期、计数与毫秒耗时为非负整数。时间为 RFC 3339 UTC 字符串。
 - 所有 `version` 都是规范十进制字符串，匹配 `0|[1-9][0-9]*`，范围 `0` 到 `18446744073709551615`；Go 内部为 `uint64`，JSON 字段使用 `,string`。前端不转为 JavaScript number。DTO 解码不能代替必填、格式与范围校验。
 - 请求总期限 5 秒，单次节点尝试最多 1 秒；客户端取消贯穿内部调用。
 - 请求体最多 8 KiB；键非空、最多 256 UTF-8 字节；值可为空、最多 1 KiB；KV 最多 100 键。
@@ -55,7 +55,7 @@ Get 返回读到的值/版本；Put 返回应用后的值/新版本。新建使�
 
 节点 start/stop 对已处于目标状态的节点安全返回。节点重启保留内存 Storage、生成新 instanceId；集群重置生成新 clusterId 并清空数据、旧事件与最近操作。平台重启另外清空会话。停止节点不隐式改写网络矩阵。
 
-`NetworkMatrix` 是严格 3×3 布尔数组，行列按节点 0/1/2 排列，对称、对角线为 true。
+`NetworkMatrix` 是严格 5×5 布尔数组，行列按节点 0/1/2/3/4 排列，对称、对角线为 true。
 links[i][j]=false 同时阻断双向请求与响应；非法尺寸、类型或非对称矩阵返回 `INVALID_ARGUMENT`。
 
 ## 集群状态
@@ -65,7 +65,7 @@ links[i][j]=false 同时阻断双向请求与响应；非法尺寸、类型或�
 | 字段 | 类型与含义 |
 |---|---|
 | `clusterId` | string，进程启动或集群重置后更换 |
-| `nodes` | `NodeState[]`，按 ID 排序且固定包含 0/1/2 三节点 |
+| `nodes` | `NodeState[]`，按 ID 排序且固定包含 0/1/2/3/4 五节点 |
 | `network` | `NetworkState`：`{links:NetworkMatrix,sent:number,succeeded:number,failed:number}`，当前集群累计 RPC 计数；在途调用可使 sent 大于 succeeded+failed |
 | `recentOperations` | `RecentOperation[]`，按完成顺序从旧到新，最多 20 条；重置清空，旧集群迟到结果丢弃 |
 | `scenario` | `ScenarioState`，无演示时 status 为 idle |

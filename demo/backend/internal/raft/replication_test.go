@@ -31,7 +31,7 @@ func (grantPeer) AppendEntries(_ context.Context, args core.AppendEntriesArgs) (
 func TestReplicationConcurrentStartAndAppliedOrder(t *testing.T) {
 	c := newCluster(t, 2026110421)
 	leader := c.leader()
-	c.applied(1, 0, 1, 2)
+	c.applied(1)
 	const count = 24
 	type result struct {
 		index, term int
@@ -63,8 +63,8 @@ func TestReplicationConcurrentStartAndAppliedOrder(t *testing.T) {
 		expected[result.index] = result.command
 		last = max(last, result.index)
 	}
-	c.applied(last, 0, 1, 2)
-	for id := range NodeCount {
+	c.applied(last)
+	for id := range core.NodeCount {
 		for index, command := range expected {
 			msg, ok := c.message(id, index)
 			if !ok || msg.Internal || !msg.CommandValid || msg.Command != command {
@@ -87,7 +87,7 @@ func TestProposalAndApplyOwnership(t *testing.T) {
 		t.Fatal(err)
 	}
 	command.Values["k"][0] = 'X'
-	c.applied(index, 0, 1, 2)
+	c.applied(index)
 	msg, _ := c.message(leader, index)
 	if string(msg.Command.(testCommand).Values["k"]) != "value" {
 		t.Fatal("proposal kept caller aliases")
@@ -106,7 +106,7 @@ func TestProposalAndApplyOwnership(t *testing.T) {
 func TestMinorityDoesNotCommitAndConflictingSuffixIsReplaced(t *testing.T) {
 	c := newCluster(t, 2026110423)
 	old := c.leader()
-	c.applied(1, 0, 1, 2)
+	c.applied(1)
 	c.isolate(old)
 	orphan, _, err := c.nodes[old].Start(context.Background(), "orphan")
 	if err != nil {
@@ -118,7 +118,7 @@ func TestMinorityDoesNotCommitAndConflictingSuffixIsReplaced(t *testing.T) {
 		t.Fatal(err)
 	}
 	ids := []int{}
-	for id := range NodeCount {
+	for id := range core.NodeCount {
 		if id != old {
 			ids = append(ids, id)
 		}
@@ -127,8 +127,8 @@ func TestMinorityDoesNotCommitAndConflictingSuffixIsReplaced(t *testing.T) {
 	observe(t, 2*HeartbeatInterval, "isolated leader committed without a majority", func() bool { return c.nodes[old].State().CommitIndex < orphan })
 	c.heal()
 	c.leader()
-	c.applied(winner, 0, 1, 2)
-	for id := range NodeCount {
+	c.applied(winner)
+	for id := range core.NodeCount {
 		msg, _ := c.message(id, winner)
 		if msg.Command != "winner" {
 			t.Fatalf("node %d did not converge: %+v", id, msg)
@@ -144,19 +144,19 @@ func TestMinorityDoesNotCommitAndConflictingSuffixIsReplaced(t *testing.T) {
 
 func TestNewLeaderNoopCommitsRecoveredLogWithoutUserWrites(t *testing.T) {
 	c := newCluster(t, 2026110424)
-	for id := range NodeCount {
+	for id := range core.NodeCount {
 		c.stop(id)
 	}
-	for id := range NodeCount {
+	for id := range core.NodeCount {
 		saveFixture(t, c.stores[id], persistentState{Version: 1, Term: 10, VotedFor: -1, Log: []core.LogEntry{{}, {Index: 1, Term: 10, Command: "recovered"}}}, nil)
 		c.prepare(id)
 	}
-	for id := range NodeCount {
+	for id := range core.NodeCount {
 		c.run(id)
 	}
 	c.leader()
-	c.applied(2, 0, 1, 2)
-	for id := range NodeCount {
+	c.applied(2)
+	for id := range core.NodeCount {
 		first, _ := c.message(id, 1)
 		second, _ := c.message(id, 2)
 		if first.Command != "recovered" || !second.Internal {
@@ -203,8 +203,8 @@ func TestFullLogDoesNotBypassNoopCapacityOrCommitOldTerm(t *testing.T) {
 func TestCapacityDoesNotStopFollowerCatchup(t *testing.T) {
 	c := newCluster(t, 2026110425)
 	leader := c.leader()
-	c.applied(1, 0, 1, 2)
-	lagger := (leader + 1) % NodeCount
+	c.applied(1)
+	lagger := (leader + 1) % core.NodeCount
 	c.stop(lagger)
 	for i := 1; i < MaxRetainedEntries; i++ {
 		if _, _, err := c.nodes[leader].Start(context.Background(), i); err != nil {
@@ -215,7 +215,7 @@ func TestCapacityDoesNotStopFollowerCatchup(t *testing.T) {
 		t.Fatalf("overflow=%v", err)
 	}
 	c.restart(lagger)
-	c.applied(MaxRetainedEntries, 0, 1, 2)
+	c.applied(MaxRetainedEntries)
 	if err := c.nodes[leader].Snapshot(MaxRetainedEntries/2, []byte("capacity snapshot")); err != nil {
 		t.Fatal(err)
 	}
@@ -223,7 +223,7 @@ func TestCapacityDoesNotStopFollowerCatchup(t *testing.T) {
 	if err != nil {
 		t.Fatalf("snapshot did not release proposal capacity: %v", err)
 	}
-	c.applied(index, 0, 1, 2)
+	c.applied(index)
 
 }
 
@@ -235,7 +235,7 @@ func TestStopUnblocksApplyAndApplicationNeedsAck(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(r.Stop)
-	if err := r.Run([NodeCount]core.Peer{nil, grantPeer{}, grantPeer{}}, "blocked-apply"); err != nil {
+	if err := r.Run(testPeers(grantPeer{}), "blocked-apply"); err != nil {
 		t.Fatal(err)
 	}
 	r.mu.Lock()
@@ -289,7 +289,7 @@ func TestOneReplicationWorkerPerPeer(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(r.Stop)
-	if err := r.Run([NodeCount]core.Peer{nil, slow, grantPeer{}}, "one-worker"); err != nil {
+	if err := r.Run(testPeersWithSlow(slow), "one-worker"); err != nil {
 		t.Fatal(err)
 	}
 	r.mu.Lock()
@@ -305,5 +305,49 @@ func TestOneReplicationWorkerPerPeer(t *testing.T) {
 	r.Stop()
 	if slow.active.Load() != 0 {
 		t.Fatal("slow replication survived Stop")
+	}
+}
+
+func TestTwoThreePartitionRequiresThreeReplicas(t *testing.T) {
+	c := newCluster(t, 2026110427)
+	old := c.leader()
+	c.applied(1)
+	partner := (old + 1) % core.NodeCount
+	minority := map[int]bool{old: true, partner: true}
+	links := c.net.Snapshot().Links
+	majority := []int{}
+	for i := range links {
+		if !minority[i] {
+			majority = append(majority, i)
+		}
+		for j := range links[i] {
+			links[i][j] = minority[i] == minority[j]
+		}
+	}
+	if err := c.net.SetLinks(links); err != nil {
+		t.Fatal(err)
+	}
+	orphan := propose(t, c.nodes[old], "two-replica minority")
+	next := c.leader(old, partner)
+	winner := propose(t, c.nodes[next], "three-replica majority")
+	c.applied(winner, majority...)
+	observe(t, 2*HeartbeatInterval, "two-replica partition committed", func() bool {
+		return c.nodes[old].State().CommitIndex < orphan && c.nodes[partner].State().CommitIndex < orphan
+	})
+	c.heal()
+	c.leader()
+	c.applied(winner)
+	for id := range core.NodeCount {
+		msg, ok := c.message(id, winner)
+		if !ok || msg.Command != "three-replica majority" {
+			t.Fatalf("node %d failed convergence: %+v", id, msg)
+		}
+		c.mu.Lock()
+		for _, msg := range c.history[id] {
+			if msg.Command == "two-replica minority" {
+				t.Error("minority command applied")
+			}
+		}
+		c.mu.Unlock()
 	}
 }

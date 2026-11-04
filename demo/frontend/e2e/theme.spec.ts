@@ -92,6 +92,25 @@ for (const width of [320, 768, 1440]) {
         .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
         .toBeLessThanOrEqual(width);
       const layout = page.getByRole("region", { name: "集群拓扑", exact: true });
+      await expect(layout.getByRole("article")).toHaveCount(5);
+      await expect(layout.getByLabel("链路控制").getByRole("button")).toHaveCount(10);
+      const topology = layout.locator('svg[aria-labelledby="topology-title"]');
+      await expect(topology.locator("circle")).toHaveCount(5);
+      await expect(topology.locator("line")).toHaveCount(10);
+      expect(
+        await topology.evaluate((svg) => {
+          const box = svg.getBoundingClientRect();
+          return Array.from(svg.querySelectorAll("circle, text")).every((element) => {
+            const item = element.getBoundingClientRect();
+            return (
+              item.left >= box.left &&
+              item.right <= box.right &&
+              item.top >= box.top &&
+              item.bottom <= box.bottom
+            );
+          });
+        }),
+      ).toBe(true);
       const kv = page.getByRole("region", { name: "KV 操作台", exact: true });
       const clusterBox = (await layout.boundingBox())!;
       const kvBox = (await kv.boundingBox())!;

@@ -2,6 +2,12 @@
 
 本文记录最终可部署交付的实际演示实现。外部数据格式见 [API 契约](./api.md)，包入口与验证命令见 [后端 README](../backend/README.md)。启动入口已提供管理员会话、HTTP 业务接口和 SSE；前端控制台与四个预设演示已接入。
 
+## 节点成员与界面
+
+后端唯一成员数量常量为 `core.NodeCount = 5`，Raft、transport、API 矩阵、演示与夹具共用它；不提供启动时配置或在线成员变更。多数派为 3，两个节点停止仍可读写；2+3 分区由三节点一侧继续服务。预设分区演示沿用隔离旧 Leader 的 1+4 流程。
+
+前端从服务端节点集合生成圆周拓扑、全部 10 条无向链路、控制和筛选。节点 ID 为数字；SSE 校验连续 ID、匹配尺寸的布尔对称矩阵和 true 对角线，事件校验当前集群成员。时间线复用未变化的事件行，避免密集 SSE 或历史回放反复重建全部 500 行，保留原有顺序、去重、缓存裁剪与滚动行为。
+
 ## 依赖与数据流
 
 `kvserver-demo` 与课程模块独立。Raft 和 RSM/KV 的算法来源分别是仓库 `src/raft1` 与 `src/kvraft1`；演示包通过 core 接口和标准库 gob 通信，没有课程测试代理、daemon、labrpc 或 replace 依赖。
@@ -67,7 +73,7 @@ WRITE_UNKNOWN 操作完整保留，模型允许其未执行或执行一次。记
 
 并发测试覆盖分区、节点停止恢复、实际快照安装、丢失已应用写入响应与超时后继续提交。生命周期测试连续执行 50 次节点停启和 20 次重置（含在途请求），核对活跃任务、等待者、请求和网络调用回到基线。
 
-运行中的每个节点拥有 6 个 Raft 任务与 2 个 RSM 任务，三节点基线为 24；关闭/退役代的这些计数全部归零。WaitGroup 完成、任务计数、等待者与网络在途数是主验收依据，goroutine 总量只记录作辅助诊断。
+运行中的每个节点拥有 10 个 Raft 任务与 2 个 RSM 任务，五节点基线为 60，停止一个节点为 48；关闭/退役代的这些计数全部归零。WaitGroup 完成、任务计数、等待者与网络在途数是主验收依据，goroutine 总量只记录作辅助诊断。
 
 ## HTTP 权限与准入
 
@@ -75,7 +81,7 @@ WRITE_UNKNOWN 操作完整保留，模型允许其未执行或执行一次。记
 
 HTTP → `admission.Executor` → Cluster → Client → RSM/Raft → KV。Executor 使用共用 Gate 执行每秒 5 次、突发 10 次与 16 个在途操作限制；演示执行器复用 `httpapi.Options.KV` / `Server.KV` 的同一实例。取消和结束通过幂等 release 归还额度；准入拒绝不会提交日志或进入已执行业务历史。容量检查仍由每个 KV 状态机应用点执行，不能用 HTTP 校验替代副本校验。
 
-所有请求体在路由前限制为 8 KiB，JSON 拒绝未知字段、尾随内容和非法 UTF-8。除 SSE 长连接外，请求的 context 最长 5 秒，贯穿排队、客户端与 RSM；单次节点尝试最长 1 秒。版本使用规范 uint64 十进制字符串；矩阵在解码后校验恰好 3×3、布尔类型、对称与 true 对角线。Put 不确定结果保留 WRITE_UNKNOWN，错误消息为中文。
+所有请求体在路由前限制为 8 KiB，JSON 拒绝未知字段、尾随内容和非法 UTF-8。除 SSE 长连接外，请求的 context 最长 5 秒，贯穿排队、客户端与 RSM；单次节点尝试最长 1 秒。版本使用规范 uint64 十进制字符串；矩阵在解码后校验恰好 5×5、布尔类型、对称与 true 对角线。Put 不确定结果保留 WRITE_UNKNOWN，错误消息为中文。
 
 ## 观测、事件与网络写入
 
@@ -111,9 +117,9 @@ Cluster 最多持有一个 scenarioRun。启动在 lifecycle → control 的顺�
 
 普通 KV 在共享 Executor 的准入前和 Cluster.Execute 的实际登记点检查所有权；节点和网络控制在 control 锁内检查。运行器通过私有 context 能力使用同一个 Executor；能力绑定运行指针和 generation，旧 context 在 reset 后拒绝执行。内部控制只访问捕获的一代实例，不持有控制锁跨越步骤等待。无权手动操作返回 SCENARIO_BUSY。
 
-每步最长 10 秒，按实际条件轮询，取消立即打断等待。选举和故障切换等待应用后的值/版本。分区诊断通过同一 Gate 向隔离 Leader 仅提交一次，验证日志追加但 commit 未推进与 WRITE_UNKNOWN；多数派写入用正常客户端，恢复后正式 Get 与三副本值、版本、commitIndex/lastApplied 收敛。允许未提交冲突日志被覆盖。
+每步最长 10 秒，按实际条件轮询，取消立即打断等待。选举和故障切换等待应用后的值/版本。分区诊断通过同一 Gate 向隔离 Leader 仅提交一次，验证日志追加但 commit 未推进与 WRITE_UNKNOWN；多数派写入用正常客户端，恢复后正式 Get 与五副本值、版本、commitIndex/lastApplied 收敛。允许未提交冲突日志被覆盖。
 
-快照最多 8 批、每批 24 次、值 1 KiB，共享 5/s 额度；观察到实际压缩越过落后节点日志位置后提前结束写入。恢复节点时检查 RSM.SnapshotsInstalled > 0、边界与 KV 应用，再执行快照后写入、正式读取和三副本比较。流程不靠动画、固定睡眠或名为快照成功的事件证明完成。
+快照最多 8 批、每批 24 次、值 1 KiB，共享 5/s 额度；观察到实际压缩越过落后节点日志位置后提前结束写入。恢复节点时检查 RSM.SnapshotsInstalled > 0、边界与 KV 应用，再执行快照后写入、正式读取和五副本比较。流程不靠动画、固定睡眠或名为快照成功的事件证明完成。
 
 取消、步骤超时和内部错误都先恢复全连通与运行器停止的节点，保留已提交数据；清理结束才释放控制权。lifecycle 串行化 start/cancel/reset/close，reset/close 等待旧运行器退出后才能更换或退役 generation。取消不会重置共享速率桶，随后手动 KV 仍可能暂时限流。注销只影响管理员会话。服务器关闭先拒绝 HTTP 准入、取消并等待运行器，再关闭 KV Gate、SSE/observer 与集群；不保留进程内数据。
 
@@ -129,6 +135,6 @@ Docker 和 CI 工作流由用户取消；原生构建、生产启动语义及 Bl
 
 ## 前后端分离部署扩展
 
-[render.split.yaml](../../render.split.yaml) 将静态页面与 API 分别部署：静态站点响应页面/资源并将 /api 反向重写至 Go Web Service。浏览器持有前端域名的 Cookie，后端以配置的前端 PUBLIC_ORIGIN 校验变更请求，正式 Get/Put、SSE、集群生命周期和单进程三个节点的核心均不变。后端 api 模式清空 STATIC_DIR，不依赖 Node 或前端构建；前端构建不调用 Go。
+[render.split.yaml](../../render.split.yaml) 将静态页面与 API 分别部署：静态站点响应页面/资源并将 /api 反向重写至 Go Web Service。浏览器持有前端域名的 Cookie，后端以配置的前端 PUBLIC_ORIGIN 校验变更请求，正式 Get/Put、SSE、集群生命周期和单进程五个节点的核心均不变。后端 api 模式清空 STATIC_DIR，不依赖 Node 或前端构建；前端构建不调用 Go。
 
 前端发布本身不重启后端；后端进程重建依旧清空数据和会话。API 转发的流式与缓存配置、模板实际域名填写、独立双进程浏览器验收及平台验证边界见[分离部署](./split-deployment.md)。

@@ -14,7 +14,6 @@ import (
 	"kvserver-demo/internal/core"
 	"kvserver-demo/internal/kv"
 	"kvserver-demo/internal/observe"
-	"kvserver-demo/internal/transport"
 )
 
 func scenarioCluster(t *testing.T, cfg cluster.Config) (*cluster.Cluster, *admission.Executor) {
@@ -126,7 +125,7 @@ func TestScenarioOwnershipCancelAndReset(t *testing.T) {
 	if err := c.StartNode(0); !errors.Is(err, cluster.ErrScenarioBusy) {
 		t.Fatal(err)
 	}
-	if err := c.SetLinks(transport.Matrix{{true, true, true}, {true, true, true}, {true, true, true}}); !errors.Is(err, cluster.ErrScenarioBusy) {
+	if err := c.SetLinks(c.State().Network.Links); !errors.Is(err, cluster.ErrScenarioBusy) {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)

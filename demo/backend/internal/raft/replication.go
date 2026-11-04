@@ -41,7 +41,7 @@ func (r *Raft) Start(ctx context.Context, command any) (int, int, error) {
 	}
 	r.matchIndex[r.id] = index
 	r.emitLocked(LogAppended, index)
-	for id := range NodeCount {
+	for id := range core.NodeCount {
 		if id != int(r.id) {
 			wake(r.replicateWake[id])
 		}
@@ -50,7 +50,7 @@ func (r *Raft) Start(ctx context.Context, command any) (int, int, error) {
 }
 
 func (r *Raft) AppendEntries(ctx context.Context, args core.AppendEntriesArgs) (core.AppendEntriesReply, error) {
-	if len(args.Entries) > MaxRetainedEntries || args.Term < 0 || args.LeaderID < 0 || args.LeaderID >= NodeCount || args.PrevLogIndex < 0 || args.PrevLogTerm < 0 || args.PrevLogTerm > args.Term || args.LeaderCommit < 0 {
+	if len(args.Entries) > MaxRetainedEntries || args.Term < 0 || args.LeaderID < 0 || args.LeaderID >= core.NodeCount || args.PrevLogIndex < 0 || args.PrevLogTerm < 0 || args.PrevLogTerm > args.Term || args.LeaderCommit < 0 {
 		return core.AppendEntriesReply{}, ErrInvalidRPC
 	}
 	previousTerm := args.PrevLogTerm
@@ -135,11 +135,11 @@ func (r *Raft) advanceCommitLocked() {
 				count++
 			}
 		}
-		if count > NodeCount/2 {
+		if count > core.NodeCount/2 {
 			r.commitIndex = index
 			r.emitLocked(Committed, index)
 			r.applyCond.Broadcast()
-			for id := range NodeCount {
+			for id := range core.NodeCount {
 				if id != int(r.id) {
 					wake(r.replicateWake[id])
 				}

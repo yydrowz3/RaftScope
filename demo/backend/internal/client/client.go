@@ -81,8 +81,8 @@ func (c *Client) Do(parent context.Context, command kv.Command) kv.Result {
 			}
 			return kv.Result{Code: kv.CapacityExceeded}
 		}
-		id = (id + 1) % raft.NodeCount
-		if (attempt+1)%raft.NodeCount == 0 {
+		id = (id + 1) % core.NodeCount
+		if (attempt+1)%core.NodeCount == 0 {
 			timer := time.NewTimer(10 * time.Millisecond)
 			select {
 			case <-ctx.Done():

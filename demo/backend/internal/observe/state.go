@@ -7,7 +7,7 @@ import (
 )
 
 func State(s cluster.State) api.ClusterState {
-	result := api.ClusterState{ClusterID: s.ClusterID, Nodes: make([]api.NodeState, 0, 3), RecentOperations: make([]api.RecentOperation, 0, len(s.RecentOperations)), Scenario: s.Scenario}
+	result := api.ClusterState{ClusterID: s.ClusterID, Nodes: make([]api.NodeState, 0, len(s.Nodes)), RecentOperations: make([]api.RecentOperation, 0, len(s.RecentOperations)), Scenario: s.Scenario}
 	if result.Scenario.Status == "" {
 		result.Scenario.Status = api.ScenarioIdle
 	}

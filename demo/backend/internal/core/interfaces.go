@@ -4,6 +4,9 @@ package core
 
 import "context"
 
+// NodeCount fixes the membership of each demo cluster.
+const NodeCount = 5
+
 type NodeID int
 type InstanceID string
 

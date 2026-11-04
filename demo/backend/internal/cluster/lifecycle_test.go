@@ -10,6 +10,8 @@ import (
 	"kvserver-demo/internal/kv"
 )
 
+const tasksPerNode = 2 + 2*(core.NodeCount-1) + 2
+
 func idle(t *testing.T, c *Cluster, expectedTasks int) {
 	t.Helper()
 	until(t, "owned tasks/waiters/calls return to baseline", func() bool {
@@ -42,19 +44,19 @@ func TestRepeatedLifecycleReleasesOwnedTasks(t *testing.T) {
 	c := testCluster(t, Config{Seed: 2026110353})
 	command(t, c, kv.Command{Operation: kv.Put, Key: "preserved", Value: "value"})
 	waitReplicas(t, c, "preserved", 1)
-	idle(t, c, 24)
+	idle(t, c, core.NodeCount*tasksPerNode)
 	baseline := runtime.NumGoroutine()
 	for i := range 50 {
-		id := core.NodeID(i % 3)
+		id := core.NodeID(i % core.NodeCount)
 		old := c.State().Nodes[id].InstanceID
 		if err := c.StopNode(id); err != nil {
 			t.Fatal(err)
 		}
-		idle(t, c, 16)
+		idle(t, c, (core.NodeCount-1)*tasksPerNode)
 		if err := c.StartNode(id); err != nil {
 			t.Fatal(err)
 		}
-		idle(t, c, 24)
+		idle(t, c, core.NodeCount*tasksPerNode)
 		if c.State().Nodes[id].InstanceID == old {
 			t.Fatal("repeated start reused incarnation")
 		}
@@ -96,7 +98,7 @@ func TestRepeatedLifecycleReleasesOwnedTasks(t *testing.T) {
 			}
 		}
 		retiredIsEmpty(t, c.LastRetired())
-		idle(t, c, 24)
+		idle(t, c, core.NodeCount*tasksPerNode)
 	}
 	c.Close()
 	idle(t, c, 0)

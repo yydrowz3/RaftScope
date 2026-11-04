@@ -263,7 +263,7 @@ func TestCloseCancelsAndJoinsAllCalls(t *testing.T) {
 	release := make(chan struct{})
 	var once sync.Once
 	unblock := func() { once.Do(func() { close(release) }) }
-	endpoints := [NodeCount]*Endpoint{}
+	endpoints := [core.NodeCount]*Endpoint{}
 	for id := range endpoints {
 		endpoints[id] = register(t, n, core.NodeID(id), controlledHandler(func(ctx context.Context) error {
 			entered <- struct{}{}
@@ -276,7 +276,7 @@ func TestCloseCancelsAndJoinsAllCalls(t *testing.T) {
 	t.Cleanup(unblock)
 	results := make(chan error, count)
 	for i := 0; i < count; i++ {
-		p := connect(t, endpoints[i%NodeCount], core.NodeID((i+1)%NodeCount))
+		p := connect(t, endpoints[i%core.NodeCount], core.NodeID((i+1)%core.NodeCount))
 		go func() { results <- rpcCalls[i%len(rpcCalls)].call(context.Background(), p) }()
 	}
 	for range count {

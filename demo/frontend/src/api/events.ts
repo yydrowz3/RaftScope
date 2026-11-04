@@ -10,7 +10,7 @@ function statePayload(value: unknown): value is ClusterState {
   return (
     typeof state.clusterId === "string" &&
     Array.isArray(state.nodes) &&
-    state.nodes.length === 3 &&
+    state.nodes.length > 0 &&
     state.nodes.every(
       (node, i) =>
         node?.id === i &&
@@ -25,7 +25,16 @@ function statePayload(value: unknown): value is ClusterState {
         ].every(Number.isSafeInteger),
     ) &&
     Array.isArray(state.network?.links) &&
-    state.network.links.length === 3 &&
+    state.network.links.length === state.nodes.length &&
+    state.network.links.every(
+      (row) =>
+        Array.isArray(row) &&
+        row.length === state.nodes.length &&
+        row.every((cell) => typeof cell === "boolean"),
+    ) &&
+    state.network.links.every(
+      (row, i) => row[i] === true && row.every((cell, j) => cell === state.network.links[j][i]),
+    ) &&
     Array.isArray(state.recentOperations) &&
     typeof state.scenario?.status === "string"
   );
@@ -33,11 +42,17 @@ function statePayload(value: unknown): value is ClusterState {
 function eventPayload(value: unknown): value is ClusterEvent {
   if (!value || typeof value !== "object") return false;
   const event = value as ClusterEvent;
+  const state = useCluster.getState().state;
   return (
     typeof event.clusterId === "string" &&
     Number.isSafeInteger(event.sequence) &&
     event.sequence > 0 &&
-    (event.nodeId === null || [0, 1, 2].includes(event.nodeId)) &&
+    (event.nodeId === null ||
+      (Number.isSafeInteger(event.nodeId) &&
+        event.nodeId >= 0 &&
+        (!state ||
+          state.clusterId !== event.clusterId ||
+          state.nodes.some((node) => node.id === event.nodeId)))) &&
     typeof event.type === "string" &&
     typeof event.summary === "string" &&
     typeof event.time === "string"

@@ -1,13 +1,15 @@
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Badge } from "@/components/ui/badge";
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { Pause, Play } from "lucide-react";
 import { Panel } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
 import { useCluster } from "@/stores/cluster";
 import { eventLabels } from "./event-types";
-import type { EventType } from "@/types/api";
+import type { ClusterEvent, EventType } from "@/types/api";
 export function TimelinePanel() {
+  const state = useCluster((s) => s.state);
+  const nodes = state?.nodes ?? [];
   const events = useCluster((s) => s.events);
   const [node, setNode] = useState("all");
   const [type, setType] = useState("all");
@@ -43,7 +45,7 @@ export function TimelinePanel() {
           >
             <NativeSelectOption value="all">全部节点</NativeSelectOption>
             <NativeSelectOption value="cluster">集群事件</NativeSelectOption>
-            {[0, 1, 2].map((id) => (
+            {nodes.map(({ id }) => (
               <NativeSelectOption key={id} value={id}>
                 节点 {id}
               </NativeSelectOption>
@@ -90,25 +92,7 @@ export function TimelinePanel() {
         {filtered.length ? (
           <ol className="m-0 list-none px-1 [&>li]:grid [&>li]:grid-cols-[5rem_minmax(0,1fr)] [&>li]:gap-3 [&>li]:border-b [&>li]:py-3 sm:[&>li]:grid-cols-[7rem_minmax(0,1fr)]">
             {filtered.map((e) => (
-              <li key={`${e.clusterId}:${e.sequence}`}>
-                <div className="grid content-start gap-1 font-mono text-[10px] text-muted-foreground">
-                  <time dateTime={e.time}>
-                    {new Date(e.time).toLocaleTimeString("zh-CN", { hour12: false })}
-                  </time>
-                  <span>#{e.sequence}</span>
-                </div>
-                <div className="min-w-0 [&>div]:flex [&>div]:flex-wrap [&>div]:gap-2 [&>p]:mt-1.5 [&>p]:text-xs [&>p]:leading-6 [&>p]:wrap-anywhere [&>p]:text-muted-foreground">
-                  <div>
-                    <span className="text-xs font-medium">
-                      {eventLabels[e.type as EventType] ?? e.type}
-                    </span>
-                    <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
-                      {e.nodeId === null ? "集群" : `节点 ${e.nodeId}`}
-                    </span>
-                  </div>
-                  <p>{e.summary}</p>
-                </div>
-              </li>
+              <TimelineEvent key={`${e.clusterId}:${e.sequence}`} event={e} />
             ))}
           </ol>
         ) : (
@@ -125,3 +109,27 @@ export function TimelinePanel() {
     </Panel>
   );
 }
+
+// Event objects remain stable as the bounded history advances. Keep existing
+// rows out of the render path when SSE appends or replays another event.
+const TimelineEvent = memo(function TimelineEvent({ event: e }: { event: ClusterEvent }) {
+  return (
+    <li>
+      <div className="grid content-start gap-1 font-mono text-[10px] text-muted-foreground">
+        <time dateTime={e.time}>
+          {new Date(e.time).toLocaleTimeString("zh-CN", { hour12: false })}
+        </time>
+        <span>#{e.sequence}</span>
+      </div>
+      <div className="min-w-0 [&>div]:flex [&>div]:flex-wrap [&>div]:gap-2 [&>p]:mt-1.5 [&>p]:text-xs [&>p]:leading-6 [&>p]:wrap-anywhere [&>p]:text-muted-foreground">
+        <div>
+          <span className="text-xs font-medium">{eventLabels[e.type as EventType] ?? e.type}</span>
+          <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+            {e.nodeId === null ? "集群" : `节点 ${e.nodeId}`}
+          </span>
+        </div>
+        <p>{e.summary}</p>
+      </div>
+    </li>
+  );
+});

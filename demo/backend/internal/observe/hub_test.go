@@ -114,7 +114,7 @@ func TestObservationDoesNotPropose(t *testing.T) {
 	}
 	defer c.Close()
 	// Disable elections by stopping all nodes, then exercise observation repeatedly.
-	for i := 0; i < 3; i++ {
+	for i := 0; i < core.NodeCount; i++ {
 		if err := c.StopNode(core.NodeID(i)); err != nil {
 			t.Fatal(err)
 		}

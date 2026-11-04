@@ -160,7 +160,7 @@ func TestTwentyStreamsWithOperationAndShutdown(t *testing.T) {
 					continue
 				}
 				var state api.ClusterState
-				if json.Unmarshal([]byte(strings.TrimPrefix(line, "data: ")), &state) == nil && len(state.Nodes) == 3 && state.Nodes[0].KV["twenty"].Value == "works" {
+				if json.Unmarshal([]byte(strings.TrimPrefix(line, "data: ")), &state) == nil && len(state.Nodes) == core.NodeCount && state.Nodes[0].KV["twenty"].Value == "works" {
 					observed <- struct{}{}
 					seen = true
 				}
@@ -192,7 +192,7 @@ func TestTwentyStreamsWithOperationAndShutdown(t *testing.T) {
 		t.Fatal(resources)
 	}
 	// Leave a real HTTP request waiting for a majority, then cancel through shutdown.
-	for id := 0; id < 3; id++ {
+	for id := 0; id < core.NodeCount; id++ {
 		c.StopNode(core.NodeID(id))
 	}
 	resp = do("GET", "/healthz", "")

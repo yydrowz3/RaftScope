@@ -35,9 +35,9 @@ func TestSnapshotCompactionBoundaryAndRestart(t *testing.T) {
 		}
 		last = index
 	}
-	c.applied(last, 0, 1, 2)
+	c.applied(last)
 	const boundary = 10
-	target := (leader + 1) % NodeCount
+	target := (leader + 1) % core.NodeCount
 	old := c.nodes[target].State()
 	oldInstance := old.InstanceID
 	data := []byte("snapshot at ten")
@@ -77,7 +77,7 @@ func TestSnapshotCompactionBoundaryAndRestart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c.applied(index, 0, 1, 2)
+	c.applied(index)
 	if index <= last {
 		t.Fatal("global log index regressed after compaction")
 	}
@@ -86,8 +86,8 @@ func TestSnapshotCompactionBoundaryAndRestart(t *testing.T) {
 func TestLaggingFollowerInstallsSnapshotAndContinuesReplication(t *testing.T) {
 	c := newCluster(t, 2026110432)
 	leader := c.leader()
-	c.applied(1, 0, 1, 2)
-	lagger := (leader + 1) % NodeCount
+	c.applied(1)
+	lagger := (leader + 1) % core.NodeCount
 	c.stop(lagger)
 	last := 0
 	for i := range 48 {
@@ -97,14 +97,19 @@ func TestLaggingFollowerInstallsSnapshotAndContinuesReplication(t *testing.T) {
 		}
 		last = index
 	}
-	majority := []int{leader, (leader + 2) % NodeCount}
+	majority := []int{}
+	for id := range core.NodeCount {
+		if id != lagger {
+			majority = append(majority, id)
+		}
+	}
 	c.applied(last, majority...)
 	const boundary = 30
 	if err := c.nodes[leader].Snapshot(boundary, []byte("majority snapshot")); err != nil {
 		t.Fatal(err)
 	}
 	c.restart(lagger)
-	c.applied(last, 0, 1, 2)
+	c.applied(last)
 	msg, ok := c.message(lagger, boundary)
 	if !ok || !msg.SnapshotValid || msg.CommandValid || msg.SnapshotIndex != boundary || string(msg.Snapshot) != "majority snapshot" {
 		t.Fatalf("no actual snapshot installation: %+v", msg)
@@ -121,8 +126,8 @@ func TestLaggingFollowerInstallsSnapshotAndContinuesReplication(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c.applied(index, 0, 1, 2)
-	for id := range NodeCount {
+	c.applied(index)
+	for id := range core.NodeCount {
 		got, _ := c.message(id, index)
 		if got.Command != "after install" {
 			t.Fatalf("node %d failed post-snapshot replication", id)
@@ -158,7 +163,7 @@ func TestSnapshotApplicationOrderAndStaleRejection(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(r.Stop)
-	if err := r.Run([NodeCount]core.Peer{nil, quietPeer{}, quietPeer{}}, "snapshot-order"); err != nil {
+	if err := r.Run(testPeers(quietPeer{}), "snapshot-order"); err != nil {
 		t.Fatal(err)
 	}
 	if reply, err := r.AppendEntries(context.Background(), core.AppendEntriesArgs{Term: 2, LeaderID: 1, PrevLogIndex: 5, PrevLogTerm: 1, LeaderCommit: 2}); err != nil || !reply.Success {

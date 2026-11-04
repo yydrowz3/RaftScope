@@ -13,7 +13,7 @@ func (r *Raft) RequestVote(ctx context.Context, args core.RequestVoteArgs) (core
 	if err := r.checkLocked(ctx); err != nil {
 		return reply, err
 	}
-	if args.Term < 0 || args.CandidateID < 0 || args.CandidateID >= NodeCount || args.LastLogIndex < 0 || args.LastLogTerm < 0 || args.LastLogTerm > args.Term {
+	if args.Term < 0 || args.CandidateID < 0 || args.CandidateID >= core.NodeCount || args.LastLogIndex < 0 || args.LastLogTerm < 0 || args.LastLogTerm > args.Term {
 		return reply, ErrInvalidRPC
 	}
 	if args.Term < r.term {
@@ -66,7 +66,7 @@ func (r *Raft) voteWorker(id int) {
 							count++
 						}
 					}
-					if count > NodeCount/2 {
+					if count > core.NodeCount/2 {
 						r.leaderLocked()
 					}
 				}

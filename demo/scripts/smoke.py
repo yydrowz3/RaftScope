@@ -126,10 +126,10 @@ def smoke(args):
                 assert stream.headers.get_content_type() == "text/event-stream"
                 assert stream.readline() == b"event: state\n"
                 initial = json.loads(stream.readline().removeprefix(b"data: "))
-                assert initial["clusterId"] == old_id and len(initial["nodes"]) == 3
+                assert initial["clusterId"] == old_id and [node["id"] for node in initial["nodes"]] == list(range(5))
             assert instance.anonymous("/api/events")[0] == 429
-            for node in range(3):
-                assert api("POST", f"/api/nodes/{node}/stop")[0] == 200
+            for node in initial["nodes"]:
+                assert api("POST", f"/api/nodes/{node['id']}/stop")[0] == 200
             assert instance.anonymous("/healthz")[0] == 200
             instance.stop()  # Leave actual SSE sockets open while delivering SIGTERM.
         finally:

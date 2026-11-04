@@ -91,3 +91,69 @@ test("StrictMode cleanup, reference counting and live updates preserve login dra
   await expect.element(app.screen.getByLabelText("管理员密码")).toHaveValue("draft-secret");
   await app.screen.getByRole("button", { name: "关闭登录" }).click();
 });
+
+test("five-node states and events validate membership and the complete matrix", async () => {
+  await renderConsole();
+  await expect.poll(() => MockEventSource.instances.length).toBeGreaterThan(0);
+  const valid = clusterState();
+  await act(() => stream().send("state", valid));
+  expect(useCluster.getState().state?.nodes.map((node) => node.id)).toEqual([0, 1, 2, 3, 4]);
+  for (const id of [3, 4]) {
+    await act(() => stream().send("event", clusterEvent(id, "test-cluster", id)));
+  }
+  expect(useCluster.getState().events.map((event) => event.nodeId)).toEqual([3, 4]);
+  for (const id of [-1, 1.5, 5]) {
+    await act(() => stream().send("event", clusterEvent(10, "test-cluster", id)));
+    expect(useCluster.getState().events).toHaveLength(2);
+    expect(useCluster.getState().connection).toBe("reconnecting");
+  }
+  const malformed: ((state: ReturnType<typeof clusterState>) => void)[] = [
+    (state) => {
+      state.nodes = [];
+      state.network.links = [];
+    },
+    (state) => {
+      state.nodes[4].id = 3;
+    },
+    (state) => {
+      state.nodes[4].id = 5;
+    },
+    (state) => {
+      state.network.links.pop();
+    },
+    (state) => {
+      state.network.links[4].pop();
+    },
+    (state) => {
+      state.network.links[4].push(true);
+    },
+    (state) => {
+      state.network.links[4][3] = false;
+    },
+    (state) => {
+      state.network.links[4][4] = false;
+    },
+    (state) => {
+      (state.network.links[4] as unknown[])[3] = null;
+    },
+    (state) => {
+      (state.network.links[4] as unknown[])[3] = 1;
+    },
+    (state) => {
+      (state.network.links as unknown[])[4] = null;
+    },
+  ];
+  for (const change of malformed) {
+    await act(() => stream().send("state", valid));
+    const previous = useCluster.getState().state;
+    const invalid = clusterState();
+    change(invalid);
+    await act(() => stream().send("state", invalid));
+    expect(useCluster.getState().state).toBe(previous);
+    expect(useCluster.getState().connection).toBe("reconnecting");
+  }
+  await act(() => stream().send("reset", clusterState("new-five-node-cluster")));
+  expect(useCluster.getState().connection).toBe("live");
+  expect(useCluster.getState().state?.nodes).toHaveLength(5);
+  expect(useCluster.getState().events).toHaveLength(0);
+});

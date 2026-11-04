@@ -1,4 +1,4 @@
-// Package cluster owns one shared three-node generation and serial controls.
+// Package cluster owns one shared five-node generation and serial controls.
 package cluster
 
 import (
@@ -39,7 +39,7 @@ type Outcome struct {
 }
 type State struct {
 	ClusterID        string
-	Nodes            [raft.NodeCount]core.NodeState
+	Nodes            [core.NodeCount]core.NodeState
 	Network          transport.Snapshot
 	RecentOperations []Outcome
 	Scenario         api.ScenarioState
@@ -48,7 +48,7 @@ type State struct {
 type Stats struct {
 	ActiveRequests int
 	ScenarioTasks  int
-	Nodes          [raft.NodeCount]node.Stats
+	Nodes          [core.NodeCount]node.Stats
 	Network        transport.Snapshot
 }
 type generation struct {
@@ -57,9 +57,9 @@ type generation struct {
 	ctx      context.Context
 	cancel   context.CancelFunc
 	net      *transport.Network
-	nodes    [raft.NodeCount]*node.Node
-	stores   [raft.NodeCount]*storage.Memory
-	starts   [raft.NodeCount]int64
+	nodes    [core.NodeCount]*node.Node
+	stores   [core.NodeCount]*storage.Memory
+	starts   [core.NodeCount]int64
 	recent   []Outcome
 	client   *client.Client
 	requests sync.WaitGroup
@@ -125,7 +125,7 @@ func (c *Cluster) newNode(g *generation, id int) (*node.Node, error) {
 type target struct{ g *generation }
 
 func (t target) Call(ctx context.Context, id core.NodeID, command kv.Command) (kv.Result, error) {
-	if id < 0 || int(id) >= raft.NodeCount {
+	if id < 0 || int(id) >= core.NodeCount {
 		return kv.Result{}, &transport.CallError{Delivery: transport.NotDelivered, Cause: transport.ErrInvalidNode}
 	}
 	if err := ctx.Err(); err != nil {
@@ -286,7 +286,7 @@ func (c *Cluster) generation() (*generation, error) {
 	return c.current, nil
 }
 func (c *Cluster) StopNode(id core.NodeID) error {
-	if id < 0 || int(id) >= raft.NodeCount {
+	if id < 0 || int(id) >= core.NodeCount {
 		return transport.ErrInvalidNode
 	}
 	c.control.Lock()
@@ -305,7 +305,7 @@ func (c *Cluster) stopNode(g *generation, id core.NodeID) error {
 	return nil
 }
 func (c *Cluster) StartNode(id core.NodeID) error {
-	if id < 0 || int(id) >= raft.NodeCount {
+	if id < 0 || int(id) >= core.NodeCount {
 		return transport.ErrInvalidNode
 	}
 	c.control.Lock()

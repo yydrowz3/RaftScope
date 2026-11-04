@@ -35,7 +35,11 @@ export function ClusterSummary() {
       </p>
     );
   const metrics = [
-    { label: "运行节点", value: state.nodes.filter((n) => n.running).length, suffix: " / 3" },
+    {
+      label: "运行节点",
+      value: state.nodes.filter((n) => n.running).length,
+      suffix: ` / ${state.nodes.length}`,
+    },
     {
       label: "本地 Leader",
       value: state.nodes.filter((n) => n.running && n.role === "leader").length,

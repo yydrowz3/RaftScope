@@ -61,7 +61,7 @@ func New(cfg Config) (*Node, error) {
 		return nil, err
 	}
 	n := &Node{rf: rf, rm: rm, endpoint: endpoint}
-	var peers [raft.NodeCount]core.Peer
+	var peers [core.NodeCount]core.Peer
 	for id := range peers {
 		peers[id], err = endpoint.Peer(core.NodeID(id))
 		if err != nil {

@@ -2,7 +2,7 @@ import type { ClusterEvent, ClusterState, NodeId } from "@/types/api";
 export function clusterState(clusterId = "test-cluster"): ClusterState {
   return {
     clusterId,
-    nodes: ([0, 1, 2] as NodeId[]).map((id) => ({
+    nodes: Array.from({ length: 5 }, (_, id): NodeId => id).map((id) => ({
       id,
       instanceId: `instance-${id}`,
       running: true,
@@ -24,11 +24,7 @@ export function clusterState(clusterId = "test-cluster"): ClusterState {
       kv: { hello: { value: "你好", version: "1" } },
     })),
     network: {
-      links: [
-        [true, true, true],
-        [true, true, true],
-        [true, true, true],
-      ],
+      links: Array.from({ length: 5 }, () => Array<boolean>(5).fill(true)),
       sent: 32,
       succeeded: 30,
       failed: 2,

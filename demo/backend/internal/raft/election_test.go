@@ -31,7 +31,7 @@ func TestElectionAndLeaderReplacement(t *testing.T) {
 
 func TestCandidateCompetition(t *testing.T) {
 	c := newCluster(t, 2026110402)
-	// Start all three campaigns before any vote worker can acquire a node lock.
+	// Start all campaigns before any vote worker can acquire a node lock.
 	for _, r := range c.nodes {
 		r.mu.Lock()
 	}
@@ -87,7 +87,7 @@ func unitNode(t *testing.T, store core.Storage, peer core.Peer) *Raft {
 		t.Fatal(err)
 	}
 	t.Cleanup(r.Stop)
-	if err := r.Run([NodeCount]core.Peer{nil, peer, peer}, "unit-instance"); err != nil {
+	if err := r.Run(testPeers(peer), "unit-instance"); err != nil {
 		t.Fatal(err)
 	}
 	return r
@@ -170,7 +170,7 @@ func TestCorruptRecoveryFailsWithoutOverwritingStorage(t *testing.T) {
 	}
 	for _, state := range []persistentState{
 		{Version: 2, VotedFor: -1, Log: []core.LogEntry{{}}},
-		{Version: 1, Term: 1, VotedFor: 3, Log: []core.LogEntry{{}}},
+		{Version: 1, Term: 1, VotedFor: core.NodeCount, Log: []core.LogEntry{{}}},
 		{Version: 1, Term: 1, VotedFor: -1},
 		{Version: 1, Term: 1, VotedFor: -1, Log: []core.LogEntry{{}, {Index: 2, Term: 1}}},
 	} {
@@ -184,13 +184,13 @@ func TestCorruptRecoveryFailsWithoutOverwritingStorage(t *testing.T) {
 }
 
 func TestStopCancelsWorkersAndIsRepeatable(t *testing.T) {
-	entered := make(chan struct{}, 2)
+	entered := make(chan struct{}, core.NodeCount-1)
 	var active atomic.Int32
 	r := unitNode(t, storage.New(), quietPeer{wait: func(ctx context.Context) { active.Add(1); defer active.Add(-1); entered <- struct{}{}; <-ctx.Done() }})
 	r.mu.Lock()
 	r.campaignLocked()
 	r.mu.Unlock()
-	waitFor(t, time.Second, "both vote RPCs active", func() bool { return active.Load() == 2 })
+	waitFor(t, time.Second, "all vote RPCs active", func() bool { return active.Load() == core.NodeCount-1 })
 	var wg sync.WaitGroup
 	for range 8 {
 		wg.Add(1)
@@ -229,4 +229,39 @@ func TestBoundedEventsAndCopiedState(t *testing.T) {
 	r.Stop()
 	for range r.Events() {
 	} // Queue is closed after all workers have exited.
+}
+
+// Populate every remote slot; Raft.Run requires a peer for each other member.
+func testPeers(peer core.Peer) [core.NodeCount]core.Peer {
+	var peers [core.NodeCount]core.Peer
+	for id := 1; id < core.NodeCount; id++ {
+		peers[id] = peer
+	}
+	return peers
+}
+
+func testPeersWithSlow(slow core.Peer) [core.NodeCount]core.Peer {
+	peers := testPeers(grantPeer{})
+	peers[1] = slow
+	return peers
+}
+
+func TestTwoSurvivorsCannotElect(t *testing.T) {
+	c := newCluster(t, 2026110404)
+	for id := 0; id < core.NodeCount-core.NodeCount/2; id++ {
+		c.stop(id)
+	}
+	observe(t, 2*ElectionMax, "two survivors elected without three votes", func() bool {
+		for id := core.NodeCount - core.NodeCount/2; id < core.NodeCount; id++ {
+			if _, leader := c.nodes[id].GetState(); leader {
+				return false
+			}
+		}
+		return true
+	})
+	for id := core.NodeCount - core.NodeCount/2; id < core.NodeCount; id++ {
+		if term, _ := c.nodes[id].GetState(); term == 0 {
+			t.Fatal("survivor never attempted election")
+		}
+	}
 }

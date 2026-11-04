@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"kvserver-demo/internal/core"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -59,7 +60,7 @@ func TestSSEInitialFlushLimitsAndDisconnect(t *testing.T) {
 		}
 		line, err = reader.ReadString('\n')
 		var state api.ClusterState
-		if err != nil || json.Unmarshal([]byte(strings.TrimPrefix(line, "data: ")), &state) != nil || len(state.Nodes) != 3 || state.Scenario.Status != api.ScenarioIdle {
+		if err != nil || json.Unmarshal([]byte(strings.TrimPrefix(line, "data: ")), &state) != nil || len(state.Nodes) != core.NodeCount || state.Scenario.Status != api.ScenarioIdle {
 			t.Fatal(line, err)
 		}
 		if line, err = reader.ReadString('\n'); err != nil || line != "retry: 1000\n" {

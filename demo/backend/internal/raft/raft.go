@@ -18,7 +18,6 @@ import (
 )
 
 const (
-	NodeCount          = 3
 	MaxRetainedEntries = 1024
 	HeartbeatInterval  = 150 * time.Millisecond
 	ElectionMin        = 400 * time.Millisecond
@@ -72,7 +71,7 @@ type Raft struct {
 	store       core.Storage
 	applyCh     chan<- core.ApplyMsg
 	random      *rand.Rand
-	peers       [NodeCount]core.Peer
+	peers       [core.NodeCount]core.Peer
 	ctx         context.Context
 	cancel      context.CancelFunc
 	wg          sync.WaitGroup
@@ -91,15 +90,15 @@ type Raft struct {
 	commitIndex      int
 	delivered        int
 	lastApplied      int // Acknowledged by the state machine, not channel delivery.
-	nextIndex        [NodeCount]int
-	matchIndex       [NodeCount]int
+	nextIndex        [core.NodeCount]int
+	matchIndex       [core.NodeCount]int
 	applyCond        *sync.Cond
 	pendingSnapshot  *core.ApplyMsg
 	electionDeadline time.Time
 	nextHeartbeat    time.Time
-	votes            [NodeCount]bool
-	voteWake         [NodeCount]chan struct{}
-	replicateWake    [NodeCount]chan struct{}
+	votes            [core.NodeCount]bool
+	voteWake         [core.NodeCount]chan struct{}
+	replicateWake    [core.NodeCount]chan struct{}
 	events           chan Event
 	droppedEvents    uint64
 }
@@ -112,7 +111,7 @@ var _ core.ReadOnlyNode = (*Raft)(nil)
 // registration's peers and fresh instance ID. Command types must be registered
 // with codec during process initialization, before restoring logs.
 func New(cfg Config) (*Raft, error) {
-	if cfg.ID < 0 || cfg.ID >= NodeCount || cfg.Storage == nil {
+	if cfg.ID < 0 || cfg.ID >= core.NodeCount || cfg.Storage == nil {
 		return nil, errors.New("raft needs a valid node ID and storage")
 	}
 	random := cfg.Random
@@ -131,7 +130,7 @@ func New(cfg Config) (*Raft, error) {
 	}
 	r.initial = Recovery{Index: r.base(), Term: r.log[0].Term, Snapshot: bytes.Clone(r.snapshot)}
 	r.commitIndex, r.delivered, r.lastApplied = r.base(), r.base(), r.base()
-	for id := range NodeCount {
+	for id := range core.NodeCount {
 		r.voteWake[id] = make(chan struct{}, 1)
 		r.replicateWake[id] = make(chan struct{}, 1)
 	}
@@ -142,7 +141,7 @@ func (r *Raft) InitialSnapshot() Recovery {
 	return Recovery{Index: r.initial.Index, Term: r.initial.Term, Snapshot: bytes.Clone(r.initial.Snapshot)}
 }
 
-func (r *Raft) Run(peers [NodeCount]core.Peer, instanceID core.InstanceID) error {
+func (r *Raft) Run(peers [core.NodeCount]core.Peer, instanceID core.InstanceID) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.stopped {
@@ -158,11 +157,11 @@ func (r *Raft) Run(peers [NodeCount]core.Peer, instanceID core.InstanceID) error
 	}
 	r.peers, r.instanceID, r.running = peers, instanceID, true
 	r.resetElectionLocked()
-	r.wg.Add(2 + 2*(NodeCount-1))
-	r.activeTasks.Store(2 + 2*(NodeCount-1))
+	r.wg.Add(2 + 2*(core.NodeCount-1))
+	r.activeTasks.Store(2 + 2*(core.NodeCount-1))
 	go r.ticker()
 	go r.applier()
-	for id := range NodeCount {
+	for id := range core.NodeCount {
 		if id == int(r.id) {
 			continue
 		}
@@ -266,14 +265,14 @@ func (r *Raft) followerLocked(term int) error {
 func (r *Raft) campaignLocked() {
 	r.term++
 	r.role, r.votedFor = core.Candidate, int(r.id)
-	r.votes = [NodeCount]bool{}
+	r.votes = [core.NodeCount]bool{}
 	r.votes[r.id] = true
 	r.resetElectionLocked()
 	if r.persistLocked() != nil {
 		return
 	}
 	r.emitLocked(RoleChanged, r.commitIndex)
-	for id := range NodeCount {
+	for id := range core.NodeCount {
 		if id != int(r.id) {
 			wake(r.voteWake[id])
 		}
@@ -281,7 +280,7 @@ func (r *Raft) campaignLocked() {
 }
 func (r *Raft) leaderLocked() {
 	r.role = core.Leader
-	for id := range NodeCount {
+	for id := range core.NodeCount {
 		r.nextIndex[id] = r.last() + 1
 		r.matchIndex[id] = 0
 	}
@@ -300,7 +299,7 @@ func (r *Raft) leaderLocked() {
 }
 func (r *Raft) heartbeatLocked() {
 	r.nextHeartbeat = time.Now().Add(HeartbeatInterval)
-	for id := range NodeCount {
+	for id := range core.NodeCount {
 		if id != int(r.id) {
 			wake(r.replicateWake[id])
 		}

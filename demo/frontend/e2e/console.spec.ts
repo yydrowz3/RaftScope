@@ -46,6 +46,8 @@ test("admin KV and node controls stream to an isolated anonymous viewer; reconne
     const viewer = await viewerContext.newPage();
     await viewer.goto("/");
     await live(viewer);
+    expect((await state(viewer)).nodes.map((n) => n.id)).toEqual([0, 1, 2, 3, 4]);
+    await expect(viewer.getByLabel("链路控制").getByRole("button")).toHaveCount(10);
     if (process.env.DEMO_E2E_STATIC === "true") {
       // Real built assets on one server, API only on the other; /api is proxied.
       expect((await viewer.request.get("http://127.0.0.1:18080/")).status()).toBe(404);
@@ -68,11 +70,7 @@ test("admin KV and node controls stream to an isolated anonymous viewer; reconne
         "PUT",
         "/api/network",
         {
-          links: [
-            [true, true, true],
-            [true, true, true],
-            [true, true, true],
-          ],
+          links: Array.from({ length: 5 }, () => Array<boolean>(5).fill(true)),
         },
       ],
       ["POST", "/api/cluster/reset", undefined],
@@ -104,12 +102,12 @@ test("admin KV and node controls stream to an isolated anonymous viewer; reconne
     await kv.getByRole("button", { name: "提交 Get" }).click();
     await expect(kv.getByText("Get 已提交并应用")).toBeVisible();
     await expect(kv.getByRole("status").locator("code")).toHaveText("1");
-    await admin.getByRole("button", { name: "停止节点 1", exact: true }).click();
-    await expect(viewer.getByRole("article", { name: "节点 1", exact: true })).toContainText(
+    await admin.getByRole("button", { name: "停止节点 4", exact: true }).click();
+    await expect(viewer.getByRole("article", { name: "节点 4", exact: true })).toContainText(
       "已停止",
     );
-    await admin.getByRole("button", { name: "启动节点 1", exact: true }).click();
-    await expect(viewer.getByRole("article", { name: "节点 1", exact: true })).not.toContainText(
+    await admin.getByRole("button", { name: "启动节点 4", exact: true }).click();
+    await expect(viewer.getByRole("article", { name: "节点 4", exact: true })).not.toContainText(
       "已停止",
     );
 
@@ -176,10 +174,22 @@ test("all four real scenarios converge and an anonymous viewer follows the run",
       }
       const result = await state(admin);
       expect(result.nodes.every((n) => n.running && n.lastApplied === n.commitIndex)).toBe(true);
-      expect(result.nodes[1].kv).toEqual(result.nodes[0].kv);
-      expect(result.nodes[2].kv).toEqual(result.nodes[0].kv);
+      expect(result.nodes.map((n) => n.id)).toEqual([0, 1, 2, 3, 4]);
+      for (const node of result.nodes) expect(node.kv).toEqual(result.nodes[0].kv);
       if (id === "snapshot-catchup") {
         expect(result.nodes.some((n) => n.snapshotIndex > 0)).toBe(true);
+        // Reconnecting replays the bounded history as individual native SSE
+        // events. A full timeline must keep the page responsive during replay.
+        await viewer.reload();
+        await live(viewer);
+        await expect(
+          viewer.getByRole("region", { name: "预设演示", exact: true }).getByLabel("演示状态"),
+        ).toHaveText("已完成");
+        await expect(
+          viewer
+            .getByRole("region", { name: "事件时间线" })
+            .getByText("500 / 500 事件", { exact: true }),
+        ).toBeVisible();
         await expect(viewer.getByRole("region", { name: "事件时间线" })).toContainText(
           "已实际安装快照",
         );

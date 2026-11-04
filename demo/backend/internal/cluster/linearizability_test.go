@@ -308,8 +308,10 @@ func TestLinearizabilityRetainsLostReplyAndLateCommit(t *testing.T) {
 	if pending.Code != client.WriteUnknown {
 		t.Fatal(pending)
 	}
-	if err := c.StartNode((id + 1) % 3); err != nil {
-		t.Fatal(err)
+	for offset := 1; offset <= core.NodeCount/2; offset++ {
+		if err := c.StartNode((id + core.NodeID(offset)) % core.NodeCount); err != nil {
+			t.Fatal(err)
+		}
 	}
 	until(t, "timed-out write can commit after its response", func() bool { return c.State().Nodes[id].KV["k"].Version == 2 })
 	result := h.record(context.Background(), c, 0, kv.Command{Operation: kv.Get, Key: "k"})

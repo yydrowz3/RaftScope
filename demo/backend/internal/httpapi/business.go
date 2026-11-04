@@ -106,11 +106,12 @@ func (s *Server) controlled(w http.ResponseWriter, r *http.Request, action func(
 }
 func (s *Server) nodeControl(w http.ResponseWriter, r *http.Request) {
 	raw := r.PathValue("id")
-	if raw != "0" && raw != "1" && raw != "2" {
+	parsed, err := strconv.Atoi(raw)
+	if err != nil || parsed < 0 || parsed >= core.NodeCount || strconv.Itoa(parsed) != raw {
 		writeError(w, api.InvalidArgument)
 		return
 	}
-	id := core.NodeID(raw[0] - '0')
+	id := core.NodeID(parsed)
 	s.controlled(w, r, func() error {
 		if strings.HasSuffix(r.URL.Path, "/start") {
 			return s.cluster.StartNode(id)
@@ -125,13 +126,13 @@ func (s *Server) network(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &req) {
 		return
 	}
-	if len(req.Links) != 3 {
+	if len(req.Links) != core.NodeCount {
 		writeError(w, api.InvalidArgument)
 		return
 	}
 	var links transport.Matrix
 	for i, row := range req.Links {
-		if len(row) != 3 {
+		if len(row) != core.NodeCount {
 			writeError(w, api.InvalidArgument)
 			return
 		}

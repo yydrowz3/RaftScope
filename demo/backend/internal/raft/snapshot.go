@@ -35,7 +35,7 @@ func (r *Raft) Snapshot(index int, data []byte) error {
 	}
 	r.emitLocked(SnapshotCreated, index)
 	if r.role == core.Leader {
-		for id := range NodeCount {
+		for id := range core.NodeCount {
 			if id != int(r.id) {
 				wake(r.replicateWake[id])
 			}
@@ -45,7 +45,7 @@ func (r *Raft) Snapshot(index int, data []byte) error {
 }
 
 func (r *Raft) InstallSnapshot(ctx context.Context, args core.InstallSnapshotArgs) (core.InstallSnapshotReply, error) {
-	if args.Term < 0 || args.LeaderID < 0 || args.LeaderID >= NodeCount || args.LastIncludedIndex < 0 || args.LastIncludedTerm < 0 || args.LastIncludedTerm > args.Term || (args.LastIncludedIndex > 0 && args.LastIncludedTerm == 0) || (args.LastIncludedIndex == 0 && args.LastIncludedTerm != 0) {
+	if args.Term < 0 || args.LeaderID < 0 || args.LeaderID >= core.NodeCount || args.LastIncludedIndex < 0 || args.LastIncludedTerm < 0 || args.LastIncludedTerm > args.Term || (args.LastIncludedIndex > 0 && args.LastIncludedTerm == 0) || (args.LastIncludedIndex == 0 && args.LastIncludedTerm != 0) {
 		return core.InstallSnapshotReply{}, ErrInvalidRPC
 	}
 	owned := bytes.Clone(args.Data)

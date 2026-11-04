@@ -17,17 +17,17 @@ import (
 type cluster struct {
 	t             *testing.T
 	net           *transport.Network
-	nodes         [NodeCount]*Raft
-	endpoints     [NodeCount]*transport.Endpoint
-	stores        [NodeCount]*storage.Memory
-	apply         [NodeCount]chan core.ApplyMsg
+	nodes         [core.NodeCount]*Raft
+	endpoints     [core.NodeCount]*transport.Endpoint
+	stores        [core.NodeCount]*storage.Memory
+	apply         [core.NodeCount]chan core.ApplyMsg
 	seed          int64
 	mu            sync.Mutex
-	history       [NodeCount]map[int]core.ApplyMsg
-	collectCancel [NodeCount]context.CancelFunc
+	history       [core.NodeCount]map[int]core.ApplyMsg
+	collectCancel [core.NodeCount]context.CancelFunc
 	collectWG     sync.WaitGroup
 	transform     func(from, to int, p core.Peer) core.Peer
-	generations   [NodeCount]int
+	generations   [core.NodeCount]int
 }
 
 func newCluster(t *testing.T, seed int64) *cluster { return newClusterWithPeers(t, seed, nil) }
@@ -57,11 +57,11 @@ func newClusterWithPeers(t *testing.T, seed int64, transform func(from, to int, 
 		}
 		c.net.Close()
 	})
-	for id := range NodeCount {
+	for id := range core.NodeCount {
 		c.stores[id] = storage.New()
 		c.prepare(id)
 	}
-	for id := range NodeCount {
+	for id := range core.NodeCount {
 		c.run(id)
 	}
 	return c
@@ -138,8 +138,8 @@ func (c *cluster) prepare(id int) {
 }
 func (c *cluster) run(id int) {
 	c.t.Helper()
-	var peers [NodeCount]core.Peer
-	for to := range NodeCount {
+	var peers [core.NodeCount]core.Peer
+	for to := range core.NodeCount {
 		p, err := c.endpoints[id].Peer(core.NodeID(to))
 		if err != nil {
 			c.t.Fatal(err)
@@ -161,7 +161,7 @@ func (c *cluster) stop(id int) {
 func (c *cluster) restart(id int) { c.prepare(id); c.run(id) }
 func (c *cluster) isolate(id int) {
 	links := c.net.Snapshot().Links
-	for to := range NodeCount {
+	for to := range core.NodeCount {
 		if to != id {
 			links[id][to], links[to][id] = false, false
 		}
@@ -261,6 +261,11 @@ func (c *cluster) message(id, index int) (core.ApplyMsg, bool) {
 }
 func (c *cluster) applied(index int, ids ...int) {
 	c.t.Helper()
+	if len(ids) == 0 {
+		for id := range core.NodeCount {
+			ids = append(ids, id)
+		}
+	}
 	waitFor(c.t, 5*time.Second, fmt.Sprintf("applied index %d on %v", index, ids), func() bool {
 		for _, id := range ids {
 			if c.nodes[id].State().LastApplied < index {

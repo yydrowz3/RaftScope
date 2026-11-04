@@ -15,7 +15,7 @@ const choices = [
   {
     id: "election-replication",
     name: "选举与复制",
-    description: "选出 Leader，提交写入并核对三副本。",
+    description: "选出 Leader，提交写入并核对五副本。",
     icon: Flag,
   },
   {

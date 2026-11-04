@@ -1,5 +1,6 @@
 // HTTP/SSE wire contract: demo/docs/api.md. Versions remain decimal strings.
-export type NodeId = 0 | 1 | 2;
+// Validated against the current cluster membership at the SSE boundary.
+export type NodeId = number;
 export type Role = "follower" | "candidate" | "leader";
 // Canonical decimal uint64 string; keep it as text even when it looks small.
 export type Version = string;
@@ -80,11 +81,7 @@ export interface NodeState {
   kv: Record<string, KVValue>;
 }
 
-export type NetworkMatrix = [
-  [boolean, boolean, boolean],
-  [boolean, boolean, boolean],
-  [boolean, boolean, boolean],
-];
+export type NetworkMatrix = boolean[][];
 
 export interface NetworkRequest {
   links: NetworkMatrix;

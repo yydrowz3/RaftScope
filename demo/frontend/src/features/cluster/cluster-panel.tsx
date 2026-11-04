@@ -30,16 +30,11 @@ const nodeStyles: Record<Role, string> = {
     "[&_circle]:fill-violet-100 [&_circle]:stroke-violet-600 dark:[&_circle]:fill-violet-950 dark:[&_circle]:stroke-violet-300",
   follower: "[&_circle]:fill-muted [&_circle]:stroke-muted-foreground",
 };
-const pairs: [NodeId, NodeId][] = [
-  [0, 1],
-  [1, 2],
-  [0, 2],
-];
-const points = [
-  [90, 85],
-  [310, 85],
-  [200, 230],
-];
+function nodePairs(nodes: NodeState[]): [NodeId, NodeId][] {
+  return nodes.flatMap((node, i) =>
+    nodes.slice(i + 1).map((other): [NodeId, NodeId] => [node.id, other.id]),
+  );
+}
 function Topology({
   nodes,
   links,
@@ -49,6 +44,11 @@ function Topology({
   links: NetworkMatrix;
   stale: boolean;
 }) {
+  const pairs = nodePairs(nodes);
+  const points = nodes.map((_, i) => {
+    const angle = (2 * Math.PI * i) / nodes.length - Math.PI / 2;
+    return [220 + 120 * Math.cos(angle), 170 + 120 * Math.sin(angle)];
+  });
   return (
     <div
       className={cn(
@@ -57,12 +57,14 @@ function Topology({
       )}
     >
       <svg
-        className="block max-h-[285px] w-full"
-        viewBox="0 0 400 300"
+        className="block max-h-[360px] w-full"
+        viewBox="0 0 440 380"
         role="img"
         aria-labelledby="topology-title"
       >
-        <title id="topology-title">三节点双向网络拓扑{stale ? "（数据已过期）" : ""}</title>
+        <title id="topology-title">
+          {nodes.length} 节点双向网络拓扑{stale ? "（数据已过期）" : ""}
+        </title>
         <defs>
           <marker
             id="link-arrow"
@@ -98,9 +100,7 @@ function Topology({
                 markerStart="url(#link-arrow)"
                 markerEnd="url(#link-arrow)"
               />
-              <text x={(x1 + x2) / 2 + (a === 0 && b === 2 ? -20 : 20)} y={(y1 + y2) / 2 - 10}>
-                {connected ? `${a} ↔ ${b}` : "已断开"}
-              </text>
+              <title>{`链路 ${a} ↔ ${b}：${connected ? "已连通" : "已断开"}`}</title>
             </g>
           );
         })}
@@ -118,7 +118,7 @@ function Topology({
             <text textAnchor="middle" y="6" className="fill-foreground font-mono text-[21px]">
               {String(n.id).padStart(2, "0")}
             </text>
-            <text textAnchor="middle" y="49" className="fill-muted-foreground text-[10px]">
+            <text textAnchor="middle" y="49" className="fill-muted-foreground text-[18px]">
               {n.running ? roles[n.role] : "已停止"}
             </text>
           </g>
@@ -177,14 +177,14 @@ export function ClusterPanel() {
       eyebrow="01 / CLUSTER"
       aside={
         <Badge variant="outline" className="gap-1.5 font-mono text-[10px]">
-          {state?.nodes.filter((n) => n.running).length ?? "—"} / 3 在线
+          {state?.nodes.filter((n) => n.running).length ?? "—"} / {state?.nodes.length ?? "—"} 在线
         </Badge>
       }
     >
       {state ? (
         <>
           <Topology nodes={state.nodes} links={state.network.links} stale={!access.live} />
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {state.nodes.map((n) => (
               <article
                 className={cn(
@@ -257,7 +257,7 @@ export function ClusterPanel() {
             ))}
           </div>
           <div className="flex flex-wrap gap-2 py-4" aria-label="链路控制">
-            {pairs.map(([a, b]) => (
+            {nodePairs(state.nodes).map(([a, b]) => (
               <Button
                 key={`${a}-${b}`}
                 size="sm"
@@ -284,11 +284,7 @@ export function ClusterPanel() {
           onClick={() =>
             mutation.mutate({
               kind: "network",
-              links: [
-                [true, true, true],
-                [true, true, true],
-                [true, true, true],
-              ],
+              links: state!.nodes.map(() => state!.nodes.map(() => true)),
             })
           }
         >

@@ -34,7 +34,7 @@ type scenarioRun struct {
 	cancel   context.CancelFunc
 	done     chan struct{}
 	executor ScenarioExecutor
-	stopped  [3]bool
+	stopped  [core.NodeCount]bool
 }
 
 var ScenarioNames = map[api.ScenarioID]string{
@@ -351,7 +351,7 @@ func (c *Cluster) electionScenario(r *scenarioRun) error {
 	}); err != nil {
 		return err
 	}
-	return c.step(r, "核对三个副本的值与版本", func(ctx context.Context) error { return c.replicas(ctx, r, "demo-election", "Raft 达成共识", 1) })
+	return c.step(r, "核对全部副本的值与版本", func(ctx context.Context) error { return c.replicas(ctx, r, "demo-election", "Raft 达成共识", 1) })
 }
 func (c *Cluster) failoverScenario(r *scenarioRun) error {
 	var old core.NodeID
@@ -381,7 +381,7 @@ func (c *Cluster) failoverScenario(r *scenarioRun) error {
 	if err := c.step(r, "恢复原 Leader 节点", func(ctx context.Context) error { return c.startForScenario(r, old) }); err != nil {
 		return err
 	}
-	if err := c.step(r, "等待三个副本应用新版本", func(ctx context.Context) error { return c.replicas(ctx, r, "demo-failover", "故障后", 2) }); err != nil {
+	if err := c.step(r, "等待全部副本应用新版本", func(ctx context.Context) error { return c.replicas(ctx, r, "demo-failover", "故障后", 2) }); err != nil {
 		return err
 	}
 	return c.step(r, "正式读取确认故障切换结果", func(ctx context.Context) error {
@@ -394,5 +394,11 @@ func (c *Cluster) failoverScenario(r *scenarioRun) error {
 }
 
 func fullMesh() transport.Matrix {
-	return transport.Matrix{{true, true, true}, {true, true, true}, {true, true, true}}
+	var links transport.Matrix
+	for i := range links {
+		for j := range links[i] {
+			links[i][j] = true
+		}
+	}
+	return links
 }

@@ -90,7 +90,7 @@ func waitReplicas(t *testing.T, c *Cluster, key string, version uint64) {
 func stopFollowers(t *testing.T, c *Cluster) core.NodeID {
 	t.Helper()
 	id := leader(t, c)
-	for other := range 3 {
+	for other := range core.NodeCount {
 		if core.NodeID(other) != id {
 			if err := c.StopNode(core.NodeID(other)); err != nil {
 				t.Fatal(err)
@@ -112,7 +112,7 @@ func TestClusterFaultRecoveryAndObservations(t *testing.T) {
 		_ = c.State()
 	}
 	after := c.State()
-	for id := range 3 {
+	for id := range core.NodeCount {
 		if before.Nodes[id].LastLogIndex != after.Nodes[id].LastLogIndex {
 			t.Fatal("state collection appended logs")
 		}
@@ -139,12 +139,12 @@ func TestClusterFaultRecoveryAndObservations(t *testing.T) {
 	if c.State().Nodes[id].InstanceID == instance {
 		t.Fatal("node restart reused instance")
 	}
-	for other := range 3 {
+	for other := range core.NodeCount {
 		if err := c.StopNode(core.NodeID(other)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	for other := range 3 {
+	for other := range core.NodeCount {
 		if err := c.StartNode(core.NodeID(other)); err != nil {
 			t.Fatal(err)
 		}
@@ -188,7 +188,7 @@ func TestNoQuorumTimeoutAndUnknownWrite(t *testing.T) {
 		}
 		return true
 	})
-	for id := range 3 {
+	for id := range core.NodeCount {
 		if err := c.StopNode(core.NodeID(id)); err != nil {
 			t.Fatal(err)
 		}
@@ -298,5 +298,56 @@ func TestLateOldSuccessCannotEnterNewGenerationHistory(t *testing.T) {
 	}
 	if state := c.State(); state.ClusterID == old || len(state.RecentOperations) != 0 || !reflect.DeepEqual(state.Nodes[0].KV, map[string]core.VersionedValue{}) {
 		t.Fatal("late response polluted new generation")
+	}
+}
+
+func TestFiveNodesServeWithTwoStopped(t *testing.T) {
+	c := testCluster(t, Config{Seed: 2026110360})
+	command(t, c, kv.Command{Operation: kv.Put, Key: "quorum", Value: "before"})
+	waitReplicas(t, c, "quorum", 1)
+	old := leader(t, c)
+	stopped := []core.NodeID{old, (old + 1) % core.NodeCount}
+	for _, id := range stopped {
+		if err := c.StopNode(id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	command(t, c, kv.Command{Operation: kv.Put, Key: "quorum", Value: "three nodes", Version: 1})
+	read := command(t, c, kv.Command{Operation: kv.Get, Key: "quorum"})
+	if read.Result.Value != "three nodes" || read.Result.Version != 2 {
+		t.Fatal(read)
+	}
+	for _, id := range stopped {
+		if err := c.StartNode(id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	waitReplicas(t, c, "quorum", 2)
+	// Leave the current leader with one follower: neither formal reads nor writes can finish.
+	current := leader(t, c)
+	remaining := (current + 1) % core.NodeCount
+	for id := range core.NodeCount {
+		if core.NodeID(id) != current && core.NodeID(id) != remaining {
+			if err := c.StopNode(core.NodeID(id)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	for _, op := range []kv.Operation{kv.Get, kv.Put} {
+		ctx, cancel := context.WithTimeout(context.Background(), 150*time.Millisecond)
+		result := c.Execute(ctx, kv.Command{Operation: op, Key: "quorum", Value: "unconfirmed", Version: 2})
+		cancel()
+		want := client.Timeout
+		if op == kv.Put {
+			want = client.WriteUnknown
+		}
+		if result.Result.Code != want {
+			t.Fatalf("two survivors returned %+v; want %s", result, want)
+		}
+	}
+	for _, n := range c.State().Nodes {
+		if n.KV["quorum"].Version != 2 {
+			t.Fatal("minority write applied")
+		}
 	}
 }

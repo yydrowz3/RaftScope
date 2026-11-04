@@ -68,3 +68,17 @@ test("paused autoscroll keeps receiving and trimming events", async () => {
   await screen.getByRole("button", { name: "恢复自动滚动" }).click();
   expect(viewport.scrollTop).toBeGreaterThan(0);
 });
+
+test("node four events can be selected from live membership", async () => {
+  const screen = await loaded();
+  await act(() => {
+    stream().send("event", { ...clusterEvent(1, "test-cluster", 4), summary: "node-four-commit" });
+    stream().send("event", { ...clusterEvent(2, "test-cluster", 3), summary: "node-three-commit" });
+  });
+  await screen.getByLabelText("节点筛选").selectOptions("4");
+  await expect.element(screen.getByText("node-four-commit", { exact: true })).toBeVisible();
+  await expect
+    .element(screen.getByText("node-three-commit", { exact: true }))
+    .not.toBeInTheDocument();
+  expect(useCluster.getState().events).toHaveLength(2);
+});

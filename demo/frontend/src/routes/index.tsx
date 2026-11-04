@@ -22,7 +22,7 @@ function Console() {
           <h1>
             让共识<span className="text-primary">看得见。</span>
           </h1>
-          <p>观察选举、日志复制与状态机，探索三个节点如何达成一致。</p>
+          <p>观察选举、日志复制与状态机，探索五个节点如何达成一致。</p>
         </div>
         <ConnectionStatus />
       </div>

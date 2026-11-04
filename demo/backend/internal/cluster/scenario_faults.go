@@ -106,7 +106,7 @@ func (c *Cluster) partitionScenario(r *scenarioRun) error {
 		if err := c.finalRead(ctx, r, "demo-partition", "多数派继续服务", 2); err != nil {
 			return err
 		}
-		c.note(r, "分区恢复：三副本的提交/应用索引、值和版本一致；未提交冲突日志允许被覆盖")
+		c.note(r, "分区恢复：全部副本的提交/应用索引、值和版本一致；未提交冲突日志允许被覆盖")
 		return nil
 	})
 }
@@ -118,7 +118,7 @@ func (c *Cluster) snapshotScenario(r *scenarioRun) error {
 	if err := c.step(r, "等待 Leader 选举", func(ctx context.Context) error {
 		var err error
 		leader, err = c.findLeader(ctx, -1)
-		lagger = (leader + 1) % 3
+		lagger = (leader + 1) % core.NodeCount
 		return err
 	}); err != nil {
 		return err
@@ -178,7 +178,7 @@ func (c *Cluster) snapshotScenario(r *scenarioRun) error {
 	}); err != nil {
 		return err
 	}
-	return c.step(r, "快照后写入、正式读取并核对三副本", func(ctx context.Context) error {
+	return c.step(r, "快照后写入、正式读取并核对全部副本", func(ctx context.Context) error {
 		out, err := c.scenarioKV(ctx, r, kv.Command{Operation: kv.Put, Key: "demo-snapshot", Value: "快照后的新写入", Version: version})
 		if err != nil {
 			return err
@@ -186,7 +186,7 @@ func (c *Cluster) snapshotScenario(r *scenarioRun) error {
 		if err := c.finalRead(ctx, r, "demo-snapshot", "快照后的新写入", out.Result.Version); err != nil {
 			return err
 		}
-		c.note(r, fmt.Sprintf("节点 %d 已实际安装快照并应用后续日志；正式读取及三副本版本 %d 一致", lagger, out.Result.Version))
+		c.note(r, fmt.Sprintf("节点 %d 已实际安装快照并应用后续日志；正式读取及全部副本版本 %d 一致", lagger, out.Result.Version))
 		return nil
 	})
 }

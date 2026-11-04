@@ -25,9 +25,9 @@ go test -race ./internal/storage/... ./internal/codec/...
 
 ## 模拟网络
 
-- `transport.New()` 创建固定三个节点的全连通网络。`Register(id, handler)` 返回注册句柄 Endpoint；用 `endpoint.Peer(to)` 获取类型安全的 Raft RPC 发送端。目的节点可在 Peer 创建后注册。
+- `transport.New()` 创建固定五个节点的全连通网络。`Register(id, handler)` 返回注册句柄 Endpoint；用 `endpoint.Peer(to)` 获取类型安全的 Raft RPC 发送端。目的节点可在 Peer 创建后注册。
 - 仅分发 RequestVote、AppendEntries、InstallSnapshot；发送参数与返回值均经 Gob 复制。网络锁只保护注册、矩阵和计数，不覆盖处理器执行或编码。
-- `SetLinks` 接收固定 3×3 布尔矩阵，要求对称且对角线为 true；请求发出和响应返回时均检查当前连通性。断链不改变节点角色。
+- `SetLinks` 接收固定 5×5 布尔矩阵，要求对称且对角线为 true；请求发出和响应返回时均检查当前连通性。断链不改变节点角色。
 - `Snapshot` 返回矩阵与 Sent/Succeeded/Failed 计数的值副本。Sent 统计所有 RPC 尝试，编码失败和不可达也计入 Failed；在途调用尚未计入最终结果。不缓存逐次心跳事件。
 - 每次注册生成新的 `Endpoint.InstanceID()`。Peer 绑定源实例，目标实例在每次调用开始、编码之前捕获。后续新调用可发现重启的目标；旧调用、旧源 Peer 和旧注销句柄不能作用于新实例。
 - `Endpoint.Unregister()` 先摘除路由并取消该实例的入站/出站调用，再等待编码、处理器和清理结束。正常停止流程等待它返回后才重启；重复注销安全。`Network.Close()` 取消全部实例并等待所有已接收的调用，支持重复/并发关闭；关闭后注册、拓扑更新和 RPC 拒绝继续工作。
@@ -81,7 +81,7 @@ go test -race ./internal/raft/...
 
 Follower 落后到 Leader 已压缩的范围时，固定复制循环改发 InstallSnapshot，然后继续复制后缀。接收方拒绝已交付或过期边界，只在边界 term 匹配时保留后缀。安装先持久化并排队，通过同一个 applier 按序交付；LastApplied 等待状态机确认，不能因存储了快照就提前报告已应用。连续快照可跳过被覆盖的日志，上层仍按通道顺序处理和确认。
 
-Raft 集成测试使用演示模块自己的三节点夹具与模拟网络，不运行课程 daemon。每次节点启动使用可复现的独立 seed，失败报告包含 seed、角色、term、日志范围、commitIndex、lastApplied 和快照边界。观测等待使用实际条件与截止时间，不以固定睡眠判定共识完成。故障组合覆盖分区中的多 Leader 本地认知、节点/全体重启、快照后的 Leader 更替，以及旧任期成功响应迟到；判断依据是提交和应用历史。
+Raft 集成测试使用演示模块自己的五节点夹具与模拟网络，不运行课程 daemon。每次节点启动使用可复现的独立 seed，失败报告包含 seed、角色、term、日志范围、commitIndex、lastApplied 和快照边界。观测等待使用实际条件与截止时间，不以固定睡眠判定共识完成。故障组合覆盖分区中的多 Leader 本地认知、节点/全体重启、快照后的 Leader 更替，以及旧任期成功响应迟到；判断依据是提交和应用历史。
 
 ```bash
 go test -race -timeout=90s ./internal/raft/...
@@ -121,7 +121,7 @@ go test -race -timeout=40s ./internal/rsm/... ./internal/kv/...
 `cluster.Cluster` 串行执行 StartNode/StopNode/SetLinks/Reset/Close，节点目标状态操作可重复。每代共享集群有独立 context、网络、存储和 client；Reset 先禁止旧代请求、取消并等待请求及节点退出，再发布新 clusterId。请求结果保留原 clusterId 和独立 requestId，旧代迟到结果无法写入新代最近 20 条操作历史。HTTP 入口使用管理员会话与共用 admission.Executor，限制与边界见架构文档。
 
 ```bash
-go test -race -timeout=60s ./internal/node/... ./internal/client/... ./internal/cluster/...
+go test -race -timeout=180s ./internal/node/... ./internal/client/... ./internal/cluster/...
 ```
 
 ## 状态机快照恢复
@@ -136,7 +136,7 @@ go test -race -timeout=90s ./internal/rsm/... ./internal/cluster/...
 
 ## 一致性与资源回收验证
 
-[架构说明](../docs/architecture.md)记录实际数据流、锁/事件边界、快照与代际恢复语义。测试使用 Porcupine v1.0.3 的非确定版本 KV 模型；结果未知写入保留为可能执行的待决操作，检查超时不视为通过。Raft/RSM 活跃任务、等待者、节点请求与网络调用具有独立计数；三节点稳定任务基线为 24，停止和退役代归零。
+[架构说明](../docs/architecture.md)记录实际数据流、锁/事件边界、快照与代际恢复语义。测试使用 Porcupine v1.0.3 的非确定版本 KV 模型；结果未知写入保留为可能执行的待决操作，检查超时不视为通过。Raft/RSM 活跃任务、等待者、节点请求与网络调用具有独立计数；五节点稳定任务基线为 60，停止和退役代归零。
 
 ```bash
 go test -race -timeout=180s ./...

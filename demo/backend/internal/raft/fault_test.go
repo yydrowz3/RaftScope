@@ -27,7 +27,7 @@ func TestFaultPartitionRestartSnapshotConvergence(t *testing.T) {
 	for i := range 12 {
 		prefix = propose(t, c.nodes[old], fmt.Sprintf("prefix-%d", i))
 	}
-	c.applied(prefix, 0, 1, 2)
+	c.applied(prefix)
 	c.isolate(old)
 	orphan := propose(t, c.nodes[old], "minority-tail")
 	leader := c.leader(old)
@@ -36,7 +36,7 @@ func TestFaultPartitionRestartSnapshotConvergence(t *testing.T) {
 		last = propose(t, c.nodes[leader], fmt.Sprintf("majority-%d", i))
 	}
 	majority := []int{}
-	for id := range NodeCount {
+	for id := range core.NodeCount {
 		if id != old {
 			majority = append(majority, id)
 		}
@@ -57,12 +57,12 @@ func TestFaultPartitionRestartSnapshotConvergence(t *testing.T) {
 	}
 	c.heal()
 	c.leader()
-	c.applied(last, 0, 1, 2)
+	c.applied(last)
 	msg, ok := c.message(old, boundary)
 	if !ok || !msg.SnapshotValid {
 		t.Fatalf("partitioned restart did not install snapshot: %+v", msg)
 	}
-	for id := range NodeCount {
+	for id := range core.NodeCount {
 		msg, _ := c.message(id, last)
 		if msg.Command != "majority-29" {
 			t.Fatalf("node %d did not converge: %+v", id, msg)
@@ -77,13 +77,13 @@ func TestFaultPartitionRestartSnapshotConvergence(t *testing.T) {
 	}
 	// Recreate every instance from its own paired store, including nodes with
 	// different snapshot boundaries, and recover without a user write first.
-	for id := range NodeCount {
+	for id := range core.NodeCount {
 		c.stop(id)
 	}
-	for id := range NodeCount {
+	for id := range core.NodeCount {
 		c.prepare(id)
 	}
-	for id := range NodeCount {
+	for id := range core.NodeCount {
 		c.run(id)
 	}
 	leader = c.leader()
@@ -96,8 +96,8 @@ func TestFaultPartitionRestartSnapshotConvergence(t *testing.T) {
 		return true
 	})
 	final := propose(t, c.nodes[leader], "after full restart")
-	c.applied(final, 0, 1, 2)
-	for id := range NodeCount {
+	c.applied(final)
+	for id := range core.NodeCount {
 		msg, _ := c.message(id, final)
 		if msg.Command != "after full restart" {
 			t.Fatalf("node %d lost post-restart write", id)
@@ -108,37 +108,61 @@ func TestFaultPartitionRestartSnapshotConvergence(t *testing.T) {
 func TestFaultSnapshotAcrossLeaderChange(t *testing.T) {
 	c := newCluster(t, 2026110442)
 	old := c.leader()
-	c.applied(1, 0, 1, 2)
-	lagger := (old + 1) % NodeCount
-	survivor := (old + 2) % NodeCount
+	c.applied(1)
+	lagger := (old + 1) % core.NodeCount
+
+	// Bring every current replica to the snapshot boundary before removing a quorum.
+	current := []int{old}
+	for id := range core.NodeCount {
+		if id != old && id != lagger {
+			current = append(current, id)
+		}
+	}
 	c.stop(lagger)
 	last := 0
 	for i := range 24 {
 		last = propose(t, c.nodes[old], fmt.Sprintf("saved-%d", i))
 	}
-	c.applied(last, old, survivor)
+	c.applied(last, current...)
 	boundary := last - 3
-	for _, id := range []int{old, survivor} {
+	for _, id := range current {
 		if err := c.nodes[id].Snapshot(boundary, []byte("shared snapshot")); err != nil {
 			t.Fatal(err)
 		}
 	}
 	c.stop(old)
-	observe(t, ElectionMax+HeartbeatInterval, "single survivor elected without a quorum", func() bool { _, leader := c.nodes[survivor].GetState(); return !leader })
+	survivors := append([]int(nil), current[1:]...)
+	stopped := []int{old}
+	for len(survivors) > core.NodeCount/2 {
+		id := survivors[len(survivors)-1]
+		survivors = survivors[:len(survivors)-1]
+		c.stop(id)
+		stopped = append(stopped, id)
+	}
+	observe(t, ElectionMax+HeartbeatInterval, "survivors elected without a quorum", func() bool {
+		for _, id := range survivors {
+			if _, leader := c.nodes[id].GetState(); leader {
+				return false
+			}
+		}
+		return true
+	})
 	c.restart(lagger)
-	leader := c.leader(old)
-	if leader != survivor {
+	leader := c.leader(stopped...)
+	if leader == lagger {
 		t.Fatal("node missing committed history won election")
 	}
 	index := propose(t, c.nodes[leader], "new leader after compaction")
-	c.applied(index, survivor, lagger)
+	c.applied(index, append(survivors, lagger)...)
 	installed, _ := c.message(lagger, boundary)
 	if !installed.SnapshotValid || string(installed.Snapshot) != "shared snapshot" {
 		t.Fatalf("new leader did not install snapshot: %+v", installed)
 	}
-	c.restart(old)
-	c.applied(index, 0, 1, 2)
-	for id := range NodeCount {
+	for _, id := range stopped {
+		c.restart(id)
+	}
+	c.applied(index)
+	for id := range core.NodeCount {
 		msg, _ := c.message(id, index)
 		if msg.Command != "new leader after compaction" {
 			t.Fatalf("node %d diverged after leader replacement", id)
@@ -185,27 +209,27 @@ func TestFaultDelayedOldTermResponsesDoNotAdvanceFormerLeader(t *testing.T) {
 	gate := &replyGate{release: make(chan struct{})}
 	c := newClusterWithPeers(t, 2026110443, func(from, to int, p core.Peer) core.Peer { return gatedPeer{Peer: p, gate: gate, from: from} })
 	old := c.leader()
-	c.applied(1, 0, 1, 2)
+	c.applied(1)
 	term, _ := c.nodes[old].GetState()
 	gate.from.Store(int32(old))
 	gate.term.Store(int64(term))
 	gate.enabled.Store(true)
 	held := propose(t, c.nodes[old], "held response")
-	waitFor(t, time.Second, "two delivered replies held", func() bool { return gate.active.Load() == 2 })
+	waitFor(t, time.Second, "all delivered replies held", func() bool { return gate.active.Load() == core.NodeCount-1 })
 	r := c.nodes[old]
 	r.mu.Lock()
 	before := r.matchIndex
 	last, lastTerm := r.last(), r.termAt(r.last())
 	r.mu.Unlock()
-	candidate := (old + 1) % NodeCount
+	candidate := (old + 1) % core.NodeCount
 	reply, err := r.RequestVote(context.Background(), core.RequestVoteArgs{Term: term + 1, CandidateID: core.NodeID(candidate), LastLogIndex: last, LastLogTerm: lastTerm})
 	if err != nil || !reply.VoteGranted {
 		t.Fatalf("step-down vote=%+v %v", reply, err)
 	}
 	close(gate.release)
 	waitFor(t, time.Second, "held successful responses released", func() bool { return gate.active.Load() == 0 })
-	if gate.successful.Load() != 2 {
-		t.Fatal("test did not deliver both delayed successful replies before their deadlines")
+	if gate.successful.Load() != core.NodeCount-1 {
+		t.Fatal("test did not deliver all delayed successful replies before their deadlines")
 	}
 	observe(t, 2*HeartbeatInterval, "stale response advanced former leader", func() bool {
 		r.mu.Lock()
@@ -217,8 +241,8 @@ func TestFaultDelayedOldTermResponsesDoNotAdvanceFormerLeader(t *testing.T) {
 	c.nodes[candidate].mu.Unlock()
 	leader := c.leader(old)
 	next := propose(t, c.nodes[leader], "after stale responses")
-	c.applied(next, 0, 1, 2)
-	for id := range NodeCount {
+	c.applied(next)
+	for id := range core.NodeCount {
 		msg, _ := c.message(id, held)
 		if msg.Command != "held response" {
 			t.Fatalf("node %d lost the majority-replicated old-term entry: %+v", id, msg)

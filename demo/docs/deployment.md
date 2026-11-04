@@ -82,3 +82,7 @@ stdout 为结构化 JSON，按 requestId、clusterId、route、code、status 和
 `make validate-render` 下载 Render 官方 JSON Schema，使用 Ajv（2020-12）和 ajv-formats 检查单服务及分离部署模板 YAML 的结构、类型与约束，并输出 schema SHA-256。它还需要网络访问和临时 pnpm 工具缓存，不需要 Render 账号。
 
 本地构建、生产启动命令、HTTPS Origin / Cookie 和真实进程冒烟均已验证。JSON Schema 通过不代表账号权限、区域容量、平台工具下载或线上运行已验证；这些属于用户实际创建服务后的检查，本次交付不包含线上结果。
+
+## 五节点版本升级
+
+本版本在一个后端进程内运行五个节点（0–4），网络矩阵为 5×5，多数派为 3。前后端必须一起构建并升级；旧三节点前端不兼容新版状态。分离部署时将两项部署作为同一次升级完成。后端重启创建新的集群并清空内存数据与会话，无需存储迁移；不提供节点数启动参数。

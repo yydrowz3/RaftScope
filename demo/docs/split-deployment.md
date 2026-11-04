@@ -1,6 +1,6 @@
 # 前后端分离部署到 Render
 
-可以分别创建一个后端 Go Web Service 和一个前端 Static Site。后端仍是一个进程、三个 Raft 节点；前端由 Render CDN 提供，发布或重建前端不需要重启后端集群。原有单服务 [render.yaml](../../render.yaml) 继续可用；两服务模板为 [render.split.yaml](../../render.split.yaml)。本次交付配置、独立构建及本地验证，未创建线上服务。
+可以分别创建一个后端 Go Web Service 和一个前端 Static Site。后端仍是一个进程、五个 Raft 节点；前端由 Render CDN 提供，发布或重建前端不需要重启后端集群。原有单服务 [render.yaml](../../render.yaml) 继续可用；两服务模板为 [render.split.yaml](../../render.split.yaml)。本次交付配置、独立构建及本地验证，未创建线上服务。
 
 ## 请求与登录路径
 
@@ -9,7 +9,7 @@ flowchart LR
     B[浏览器：前端域名] -->|页面 / assets| F[Render Static Site]
     B -->|同源 /api + Cookie| F
     F -->|rewrite 转发请求 / SSE| A[Render Go API]
-    A --> K[三节点 Raft / RSM / KV]
+    A --> K[五节点 Raft / RSM / KV]
 ```
 
 前端代码继续请求相对 `/api`。静态站点将该路径重写到后端的公开 HTTPS 地址，转发请求方法、查询、正文、Cookie 和 SSE；浏览器地址保持前端域名。Render 的重写规则支持完整公开 URL 作为目的地址；API 规则需要放在页面规则前面。[Render 重写规则](https://render.com/docs/redirects-rewrites)

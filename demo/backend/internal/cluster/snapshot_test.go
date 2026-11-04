@@ -21,7 +21,7 @@ func fillForSnapshot(t *testing.T, c *Cluster, count int) uint64 {
 func TestAutomaticSnapshotCatchupAndAllNodeRestart(t *testing.T) {
 	c := testCluster(t, Config{Seed: 2026110341})
 	id := leader(t, c)
-	lagger := (id + 1) % 3
+	lagger := (id + 1) % core.NodeCount
 	if err := c.StopNode(lagger); err != nil {
 		t.Fatal(err)
 	}
@@ -39,12 +39,12 @@ func TestAutomaticSnapshotCatchupAndAllNodeRestart(t *testing.T) {
 	out := command(t, c, kv.Command{Operation: kv.Put, Key: "snapshot-key", Value: "after install", Version: version})
 	version = out.Result.Version
 	waitReplicas(t, c, "snapshot-key", version)
-	for node := range 3 {
+	for node := range core.NodeCount {
 		if err := c.StopNode(core.NodeID(node)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	for node := range 3 {
+	for node := range core.NodeCount {
 		if err := c.StartNode(core.NodeID(node)); err != nil {
 			t.Fatal(err)
 		}

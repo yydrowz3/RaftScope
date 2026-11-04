@@ -39,7 +39,7 @@ func (r *Raft) restore(data, snapshot []byte) error {
 	if err := codec.Decode(data, &state); err != nil {
 		return fmt.Errorf("restore raft: %w", err)
 	}
-	if state.Version != 1 || state.Term < 0 || state.VotedFor < -1 || state.VotedFor >= NodeCount || len(state.Log) == 0 {
+	if state.Version != 1 || state.Term < 0 || state.VotedFor < -1 || state.VotedFor >= core.NodeCount || len(state.Log) == 0 {
 		return fmt.Errorf("invalid persisted raft metadata")
 	}
 	boundary := state.Log[0]

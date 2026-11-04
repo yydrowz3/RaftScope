@@ -54,7 +54,11 @@ func TestScenarioHTTPAuthorizationAndOwnership(t *testing.T) {
 	expectCode(t, request(s, "GET", "/api/kv?key=x", "", cookie, ""), 409, api.ScenarioBusy)
 	expectCode(t, request(s, "PUT", "/api/kv", `{"key":"x","value":"v","version":"0"}`, cookie, "http://demo.test"), 409, api.ScenarioBusy)
 	expectCode(t, request(s, "POST", "/api/nodes/0/stop", "", cookie, "http://demo.test"), 409, api.ScenarioBusy)
-	expectCode(t, request(s, "PUT", "/api/network", `{"links":[[true,true,true],[true,true,true],[true,true,true]]}`, cookie, "http://demo.test"), 409, api.ScenarioBusy)
+	matrix, err := json.Marshal(api.NetworkRequest{Links: api.NetworkMatrix(c.State().Network.Links)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	expectCode(t, request(s, "PUT", "/api/network", string(matrix), cookie, "http://demo.test"), 409, api.ScenarioBusy)
 	before := c.State().ClusterID
 	w = request(s, "POST", "/api/cluster/reset", "", cookie, "http://demo.test")
 	if w.Code != 200 || before == c.State().ClusterID || c.Scenario().Status != api.ScenarioIdle {
