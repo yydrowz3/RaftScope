@@ -1,0 +1,329 @@
+// Package cluster owns one shared three-node generation and serial controls.
+package cluster
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+	mathrand "math/rand"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"kvserver-demo/internal/client"
+	"kvserver-demo/internal/core"
+	"kvserver-demo/internal/kv"
+	"kvserver-demo/internal/node"
+	"kvserver-demo/internal/raft"
+	"kvserver-demo/internal/storage"
+	"kvserver-demo/internal/transport"
+)
+
+const RecentLimit = 20
+
+var ErrClosed = errors.New("cluster is closed")
+
+type Config struct {
+	Seed       int64                             // Nonzero test seed. Production delegates randomness to Raft.
+	WrapTarget func(client.Target) client.Target // Optional synchronous, cancellable fault adapter.
+}
+type Outcome struct {
+	ClusterID, RequestID string
+	Time                 time.Time
+	Command              kv.Command
+	Result               kv.Result
+	Duration             time.Duration
+}
+type State struct {
+	ClusterID        string
+	Nodes            [raft.NodeCount]core.NodeState
+	Network          transport.Snapshot
+	RecentOperations []Outcome
+}
+type Stats struct {
+	ActiveRequests int
+	Nodes          [raft.NodeCount]node.Stats
+	Network        transport.Snapshot
+}
+type generation struct {
+	mu       sync.RWMutex
+	id       string
+	ctx      context.Context
+	cancel   context.CancelFunc
+	net      *transport.Network
+	nodes    [raft.NodeCount]*node.Node
+	stores   [raft.NodeCount]*storage.Memory
+	starts   [raft.NodeCount]int64
+	recent   []Outcome
+	client   *client.Client
+	requests sync.WaitGroup
+	active   atomic.Int32
+	retiring bool // Protected by Cluster.mu, serializes admission with Wait.
+}
+type Cluster struct {
+	control     sync.Mutex
+	mu          sync.RWMutex
+	current     *generation
+	closed      bool
+	cfg         Config
+	lastRetired Stats
+}
+
+func New(cfg Config) (*Cluster, error) {
+	c := &Cluster{cfg: cfg}
+	g, err := c.create()
+	if err != nil {
+		return nil, err
+	}
+	c.current = g
+	return c, nil
+}
+func (c *Cluster) create() (*generation, error) {
+	ctx, cancel := context.WithCancel(context.Background())
+	g := &generation{id: rand.Text(), ctx: ctx, cancel: cancel, net: transport.New(), recent: make([]Outcome, 0, RecentLimit)}
+	for id := range g.nodes {
+		g.stores[id] = storage.New()
+		n, err := c.newNode(g, id)
+		if err != nil {
+			cancel()
+			for _, n := range g.nodes {
+				if n != nil {
+					n.Stop()
+				}
+			}
+			g.net.Close()
+			return nil, err
+		}
+		g.nodes[id] = n
+	}
+	var target client.Target = target{g: g}
+	if c.cfg.WrapTarget != nil {
+		target = c.cfg.WrapTarget(target)
+	}
+	g.client = client.New(target)
+	return g, nil
+}
+func (c *Cluster) newNode(g *generation, id int) (*node.Node, error) {
+	g.starts[id]++
+	var random *mathrand.Rand
+	if c.cfg.Seed != 0 {
+		random = mathrand.New(mathrand.NewSource(c.cfg.Seed + int64(id)*1009 + (g.starts[id]-1)*100003))
+	}
+	return node.New(node.Config{ID: core.NodeID(id), Storage: g.stores[id], Network: g.net, Random: random})
+}
+
+type target struct{ g *generation }
+
+func (t target) Call(ctx context.Context, id core.NodeID, command kv.Command) (kv.Result, error) {
+	if id < 0 || int(id) >= raft.NodeCount {
+		return kv.Result{}, &transport.CallError{Delivery: transport.NotDelivered, Cause: transport.ErrInvalidNode}
+	}
+	if err := ctx.Err(); err != nil {
+		return kv.Result{}, &transport.CallError{Delivery: transport.NotDelivered, Cause: err}
+	}
+	t.g.mu.RLock()
+	n := t.g.nodes[id]
+	t.g.mu.RUnlock()
+	if n == nil || n.Stopped() {
+		return kv.Result{}, &transport.CallError{Delivery: transport.NotDelivered, Cause: transport.ErrUnavailable}
+	}
+	result, err := n.Submit(ctx, command)
+	if err != nil {
+		return kv.Result{}, err
+	}
+	t.g.mu.RLock()
+	current := t.g.nodes[id]
+	t.g.mu.RUnlock()
+	if current != n || n.Stopped() || t.g.ctx.Err() != nil {
+		return kv.Result{}, &transport.CallError{Delivery: transport.OutcomeUnknown, Cause: transport.ErrUnavailable}
+	}
+	return result, nil
+}
+func (c *Cluster) Execute(ctx context.Context, command kv.Command) Outcome {
+	start := time.Now()
+	outcome := Outcome{RequestID: rand.Text(), Time: start.UTC(), Command: command}
+	c.mu.RLock()
+	g := c.current
+	if g != nil {
+		outcome.ClusterID = g.id
+	}
+	if c.closed || g == nil || g.retiring {
+		c.mu.RUnlock()
+		outcome.Result = kv.Result{Code: client.Timeout}
+		return outcome
+	}
+	g.requests.Add(1)
+	g.active.Add(1)
+	c.mu.RUnlock()
+	defer func() { g.active.Add(-1); g.requests.Done() }()
+	scoped, cancel := context.WithCancel(ctx)
+	finished := make(chan struct{})
+	stop := context.AfterFunc(g.ctx, func() { defer close(finished); cancel() })
+	defer func() {
+		if !stop() {
+			<-finished
+		}
+		cancel()
+	}()
+	if g.ctx.Err() != nil {
+		cancel()
+	}
+	outcome.Result = g.client.Do(scoped, command)
+	outcome.Duration = time.Since(start)
+	c.mu.RLock()
+	if c.current == g && !g.retiring && !c.closed {
+		g.mu.Lock()
+		if len(g.recent) == RecentLimit {
+			copy(g.recent, g.recent[1:])
+			g.recent[len(g.recent)-1] = outcome
+		} else {
+			g.recent = append(g.recent, outcome)
+		}
+		g.mu.Unlock()
+	}
+	c.mu.RUnlock()
+	return outcome
+}
+func (c *Cluster) State() State {
+	c.mu.RLock()
+	g := c.current
+	c.mu.RUnlock()
+	if g == nil {
+		return State{}
+	}
+	g.mu.RLock()
+	nodes := g.nodes
+	recent := append([]Outcome{}, g.recent...)
+	g.mu.RUnlock()
+	state := State{ClusterID: g.id, Network: g.net.Snapshot(), RecentOperations: recent}
+	for id, n := range nodes {
+		if n != nil {
+			state.Nodes[id] = n.State()
+		}
+	}
+	return state
+}
+func stats(g *generation) Stats {
+	if g == nil {
+		return Stats{}
+	}
+	g.mu.RLock()
+	nodes := g.nodes
+	g.mu.RUnlock()
+	s := Stats{ActiveRequests: int(g.active.Load()), Network: g.net.Snapshot()}
+	for id, n := range nodes {
+		if n != nil {
+			s.Nodes[id] = n.Stats()
+		}
+	}
+	return s
+}
+func (c *Cluster) Stats() Stats       { c.mu.RLock(); g := c.current; c.mu.RUnlock(); return stats(g) }
+func (c *Cluster) LastRetired() Stats { c.mu.RLock(); defer c.mu.RUnlock(); return c.lastRetired }
+func (c *Cluster) generation() (*generation, error) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	if c.closed {
+		return nil, ErrClosed
+	}
+	if c.current == nil || c.current.retiring {
+		return nil, transport.ErrUnavailable
+	}
+	return c.current, nil
+}
+func (c *Cluster) StopNode(id core.NodeID) error {
+	if id < 0 || int(id) >= raft.NodeCount {
+		return transport.ErrInvalidNode
+	}
+	c.control.Lock()
+	defer c.control.Unlock()
+	g, err := c.generation()
+	if err != nil {
+		return err
+	}
+	g.mu.RLock()
+	n := g.nodes[id]
+	g.mu.RUnlock()
+	n.Stop()
+	return nil
+}
+func (c *Cluster) StartNode(id core.NodeID) error {
+	if id < 0 || int(id) >= raft.NodeCount {
+		return transport.ErrInvalidNode
+	}
+	c.control.Lock()
+	defer c.control.Unlock()
+	g, err := c.generation()
+	if err != nil {
+		return err
+	}
+	g.mu.RLock()
+	old := g.nodes[id]
+	g.mu.RUnlock()
+	if !old.Stopped() {
+		return nil
+	}
+	n, err := c.newNode(g, int(id))
+	if err != nil {
+		return err
+	}
+	g.mu.Lock()
+	g.nodes[id] = n
+	g.mu.Unlock()
+	return nil
+}
+func (c *Cluster) SetLinks(links transport.Matrix) error {
+	c.control.Lock()
+	defer c.control.Unlock()
+	g, err := c.generation()
+	if err != nil {
+		return err
+	}
+	return g.net.SetLinks(links)
+}
+func (c *Cluster) retire(g *generation) {
+	c.mu.Lock()
+	g.retiring = true
+	g.cancel()
+	c.mu.Unlock()
+	g.requests.Wait()
+	for _, n := range g.nodes {
+		n.Stop()
+	}
+	g.net.Close()
+	c.mu.Lock()
+	c.lastRetired = stats(g)
+	c.mu.Unlock()
+}
+func (c *Cluster) Reset() (string, error) {
+	c.control.Lock()
+	defer c.control.Unlock()
+	g, err := c.generation()
+	if err != nil {
+		return "", err
+	}
+	c.retire(g)
+	next, err := c.create()
+	if err != nil {
+		return "", err
+	}
+	c.mu.Lock()
+	c.current = next
+	c.mu.Unlock()
+	return next.id, nil
+}
+func (c *Cluster) Close() {
+	c.control.Lock()
+	defer c.control.Unlock()
+	c.mu.Lock()
+	if c.closed {
+		c.mu.Unlock()
+		return
+	}
+	c.closed = true
+	g := c.current
+	c.mu.Unlock()
+	if g != nil {
+		c.retire(g)
+	}
+}

@@ -90,7 +90,7 @@ Validation:
 
 - [x] 03.1 带版本的 KV 状态机
 - [x] 03.2 可取消的 RSM 提交
-- [ ] 03.3 集群生命周期与有期限客户端
+- [x] 03.3 集群生命周期与有期限客户端
 - [ ] 03.4 状态机快照与恢复
 - [ ] 03.5 一致性与任务释放验证
 
@@ -140,3 +140,4 @@ Validation:
 | 02.4 | `go test -race -timeout=90s ./internal/raft/...`；`go test -race -timeout=120s ./internal/raft/... -run '^TestFault' -count=5`；`go test -race -timeout=90s ./...`、`go vet ./...`；相对链接、课程代码隔离与暂存检查 | 全部通过；3 组新增组合各重复 5 次：分区/重启/快照及全体恢复、快照后 Leader 更替、成功旧任期响应迟到；夹具 seed 分实例记录，无课程 daemon 依赖 |
 | 03.1 | `go test -race ./internal/kv/...`；暂存审查与 `git diff --cached --check` | 通过；创建/更新/版本冲突/无键、UTF-8 字节边界、键数与版本上限、快照校验/往返、View 隔离及并发条件更新；无课程代码改动 |
 | 03.2 | `go test -race -timeout=40s ./internal/rsm/... ./internal/kv/...`；暂存审查与 `git diff --cached --check` | 通过；并发提交、Start 返回前已应用、取消/期限/换任期/Stop 清理、身份/索引/任期校验、空操作、未知命令失败及等待者上限；任务与等待者归零 |
+| 03.3 | `go test -race -timeout=60s ./internal/node/... ./internal/client/... ./internal/cluster/...`；暂存审查与 `git diff --cached --check` | 通过；正式 Get/Put 走日志、故障切换、全部节点停启、无多数派超时/未知写入、期限与 Leader 缓存、重置中取消及旧代迟到结果隔离、实际丢失写入响应后的冲突语义 |

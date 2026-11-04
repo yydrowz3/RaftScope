@@ -105,3 +105,15 @@ reader 按序应用并确认索引，内部空操作不调用 KV。未知命令�
 ```bash
 go test -race -timeout=40s ./internal/rsm/... ./internal/kv/...
 ```
+
+## 节点、客户端与集群
+
+`node.New` 组合独立存储、Raft、KV 和 RSM。Stop 先禁止本实例新请求并注销网络入口，再取消/等待 RSM、Raft 和节点请求；停止保留 Storage，恢复创建新实例和新实例标识。节点状态先复制已应用 KV/索引，再采集共识状态，调试读取不提交日志。
+
+`client.Client` 用并发安全的 Leader 缓存查找节点，单次尝试最多 1s，整体最多 5s，遵循更短父期限。业务结果直接返回；写入可能执行后，后续冲突/失败不能覆盖 WRITE_UNKNOWN。确定未交付的失败才保持确定超时语义。正式 Get 与 Put 均经 RSM。
+
+`cluster.Cluster` 串行执行 StartNode/StopNode/SetLinks/Reset/Close，节点目标状态操作可重复。每代共享集群有独立 context、网络、存储和 client；Reset 先禁止旧代请求、取消并等待请求及节点退出，再发布新 clusterId。请求结果保留原 clusterId 和独立 requestId，旧代迟到结果无法写入新代最近 20 条操作历史。当前仍没有 HTTP 业务路由，限流/鉴权在 04 接入。
+
+```bash
+go test -race -timeout=60s ./internal/node/... ./internal/client/... ./internal/cluster/...
+```
