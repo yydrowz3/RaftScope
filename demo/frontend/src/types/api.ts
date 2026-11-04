@@ -1,4 +1,4 @@
-// HTTP/SSE wire contract: demo/docs/api.md. Business requests are added in plan 05.
+// HTTP/SSE wire contract: demo/docs/api.md. Versions remain decimal strings.
 export type NodeId = 0 | 1 | 2;
 export type Role = "follower" | "candidate" | "leader";
 // Canonical decimal uint64 string; keep it as text even when it looks small.

@@ -167,3 +167,19 @@ test("401 clears identity; visitors observe history without issuing reads", asyn
     1,
   );
 });
+
+test("a truncated success body preserves write uncertainty", async () => {
+  const api = mockAPI(admin),
+    original = api.fetcher.getMockImplementation()!;
+  api.fetcher.mockImplementation(async (input, init) =>
+    String(input) === "/api/kv"
+      ? new Response('{"version":', { status: 200 })
+      : original(input, init),
+  );
+  const screen = await loaded();
+  await screen.getByLabelText("键", { exact: true }).fill("hello");
+  await screen.getByRole("button", { name: "提交 Put" }).click();
+  await expect.element(screen.getByText("写入结果未知", { exact: true })).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: "重新读取核对" })).toBeVisible();
+  expect(api.fetcher.mock.calls.filter(([url]) => String(url) === "/api/kv")).toHaveLength(1);
+});

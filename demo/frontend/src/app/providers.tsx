@@ -5,7 +5,7 @@ import { ApiFailure } from "@/api/http";
 import { sessionKey } from "@/features/auth/session";
 import type { SessionResponse } from "@/types/api";
 
-export function makeQueryClient() {
+function makeQueryClient() {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
     mutationCache: new MutationCache({

@@ -35,7 +35,15 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
     }
     throw new ApiFailure(error, response.status);
   }
-  return response.json() as Promise<T>;
+  try {
+    return (await response.json()) as T;
+  } catch (error) {
+    if (error instanceof Error && error.name === "AbortError") throw error;
+    throw new ApiFailure({
+      code: "NETWORK_ERROR",
+      message: "响应未能完整读取，请重新核对服务端结果",
+    });
+  }
 }
 
 export function errorMessage(error: unknown): string {

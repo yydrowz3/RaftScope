@@ -1052,3 +1052,270 @@ textarea {
   overflow-wrap: anywhere;
   vertical-align: top;
 }
+.console-grid {
+  align-items: start;
+}
+.logs-panel,
+.timeline-panel {
+  grid-column: 1/-1;
+}
+.log-legend {
+  display: flex;
+  gap: 13px;
+  flex-wrap: wrap;
+  font-size: 10px;
+}
+.log-legend span::before {
+  content: "";
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  background: currentColor;
+  margin-right: 5px;
+  border-radius: 1px;
+}
+.applied {
+  color: #a4e6b9;
+}
+.committed {
+  color: #a7c8f0;
+}
+.pending {
+  color: #dbbb8e;
+}
+.log-scroll {
+  overflow: auto;
+  max-height: 390px;
+  border: 1px solid #344039;
+  border-radius: 7px;
+}
+.logs-table {
+  width: 100%;
+  min-width: 600px;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 10px;
+}
+.logs-table th,
+.logs-table td {
+  border-bottom: 1px solid #2c3930;
+  border-right: 1px solid #2c3930;
+  padding: 8px;
+  text-align: left;
+  vertical-align: top;
+}
+.logs-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #202c24;
+  color: #c5d8cc;
+  font-size: 12px;
+  font-weight: 500;
+}
+.logs-table thead th > span,
+.logs-table thead th > small {
+  display: block;
+  color: #93aa9c;
+  font-size: 9px;
+  font-weight: 400;
+  line-height: 1.8;
+}
+.logs-table th:first-child {
+  width: 75px;
+  color: #91a99a;
+  font:
+    10px ui-monospace,
+    monospace;
+}
+.logs-table th:last-child,
+.logs-table td:last-child {
+  border-right: 0;
+}
+.log-entry {
+  display: grid;
+  gap: 6px;
+  padding: 9px;
+  background: #203327;
+  border: 1px solid #42674c;
+  border-radius: 4px;
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+}
+.log-entry.committed {
+  background: #233040;
+  border-color: #3c5676;
+}
+.log-entry.pending {
+  background: #302d22;
+  border-color: #685c40;
+}
+.log-entry[aria-pressed="true"] {
+  outline: 2px solid #bedac8;
+  outline-offset: 1px;
+}
+.log-entry > span {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  font:
+    9px ui-monospace,
+    monospace;
+}
+.log-entry b {
+  font-size: 9px;
+  font-weight: 400;
+}
+.log-entry > strong {
+  font-size: 11px;
+  font-weight: 450;
+}
+.log-entry > small {
+  color: #9faea4;
+  font:
+    9px ui-monospace,
+    monospace;
+  overflow-wrap: anywhere;
+}
+.snapshot-marker {
+  display: block;
+  padding: 10px;
+  color: #c4b3e8;
+  font-size: 10px;
+  background: repeating-linear-gradient(135deg, #282431 0px, #282431 5px, #2e2938 5px, #2e2938 6px);
+  border: 1px dashed #685a7a;
+  border-radius: 4px;
+}
+.snapshot-marker small {
+  display: block;
+  color: #9f95b1;
+  font-size: 9px;
+  margin-top: 6px;
+}
+.log-missing {
+  display: block;
+  color: #859b8d;
+  padding: 12px;
+  font-size: 10px;
+}
+.truncation-note {
+  color: #d4b690;
+  font-size: 10px;
+  margin-top: 12px;
+  line-height: 1.8;
+}
+.log-detail {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  background: #24352a;
+  border: 1px solid #496653;
+  padding: 13px;
+  border-radius: 6px;
+  margin-top: 15px;
+  font-size: 11px;
+}
+.log-detail p {
+  flex-basis: 100%;
+  overflow-wrap: anywhere;
+}
+.log-detail > span {
+  color: #a4b8aa;
+}
+.timeline-toolbar {
+  display: flex;
+  gap: 12px;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.timeline-toolbar label {
+  display: grid;
+  gap: 7px;
+  color: #9fb3a5;
+  font-size: 10px;
+  min-width: 125px;
+}
+.timeline-toolbar select {
+  font-size: 11px;
+  padding: 6px 9px;
+}
+.timeline-toolbar button {
+  margin-left: auto;
+}
+.timeline-scroll {
+  height: 300px;
+  overflow: auto;
+  border-top: 1px solid #2c3930;
+  overflow-anchor: none;
+}
+.timeline-list {
+  list-style: none;
+  margin: 0;
+  padding: 0 5px;
+}
+.timeline-list li {
+  display: flex;
+  gap: 20px;
+  padding: 14px 0;
+  border-bottom: 1px solid #2b3830;
+}
+.event-time {
+  display: grid;
+  align-content: start;
+  gap: 5px;
+  color: #9cb2a4;
+  font:
+    10px ui-monospace,
+    monospace;
+  min-width: 70px;
+}
+.event-time span {
+  color: #768c7e;
+  font-size: 9px;
+}
+.event-content {
+  min-width: 0;
+}
+.event-content > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.event-type {
+  font-size: 11px;
+  color: #c9e0d1;
+}
+.event-node {
+  font-size: 9px;
+  color: #a4bcad;
+  border: 1px solid #3b4e41;
+  padding: 2px 5px;
+  border-radius: 3px;
+}
+.event-content p {
+  color: #9fb1a5;
+  font-size: 11px;
+  line-height: 1.8;
+  margin-top: 7px;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 700px) {
+  .log-legend {
+    gap: 7px;
+    font-size: 9px;
+  }
+  .timeline-toolbar label {
+    flex: 1;
+    min-width: 100px;
+  }
+  .timeline-list li {
+    gap: 12px;
+  }
+  .timeline-toolbar button {
+    margin-left: 0;
+  }
+}

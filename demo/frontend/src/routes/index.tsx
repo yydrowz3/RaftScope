@@ -3,7 +3,8 @@ import { useCluster } from "@/stores/cluster";
 import { ClusterPanel } from "@/features/cluster/cluster-panel";
 import { ClusterSummary, ConnectionStatus, ResetNotice } from "@/features/connection/status";
 import { createFileRoute } from "@tanstack/react-router";
-import { Panel } from "@/components/console/panel";
+import { LogPanel } from "@/features/logs/log-panel";
+import { TimelinePanel } from "@/features/timeline/timeline-panel";
 
 export const Route = createFileRoute("/")({ component: Console });
 function Console() {
@@ -29,12 +30,8 @@ function Console() {
       <div className="console-grid">
         <ClusterPanel key={generation} />
         <KVPanel key={`kv-${generation}`} />
-        <Panel id="logs" title="复制日志" eyebrow="03 / REPLICATED LOG">
-          <div className="empty-state">等待节点日志</div>
-        </Panel>
-        <Panel id="timeline" title="事件时间线" eyebrow="04 / TIMELINE">
-          <div className="empty-state">真实事件将在这里出现</div>
-        </Panel>
+        <LogPanel />
+        <TimelinePanel key={`timeline-${generation}`} />
       </div>
     </div>
   );
