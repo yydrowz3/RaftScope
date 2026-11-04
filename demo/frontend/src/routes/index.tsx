@@ -1,9 +1,9 @@
+import { KVPanel } from "@/features/kv/kv-panel";
 import { useCluster } from "@/stores/cluster";
 import { ClusterPanel } from "@/features/cluster/cluster-panel";
 import { ClusterSummary, ConnectionStatus, ResetNotice } from "@/features/connection/status";
 import { createFileRoute } from "@tanstack/react-router";
 import { Panel } from "@/components/console/panel";
-import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/")({ component: Console });
 function Console() {
@@ -28,13 +28,7 @@ function Console() {
       <ClusterSummary />
       <div className="console-grid">
         <ClusterPanel key={generation} />
-        <Panel id="kv" title="KV 操作台" eyebrow="02 / KEY VALUE">
-          <div className="empty-state">条件写入 · 一致性读取</div>
-          <Button disabled variant="outline">
-            提交 KV 操作
-          </Button>
-          <p className="permission-note">访客可以观察结果，正式 Get / Put 需要管理员身份。</p>
-        </Panel>
+        <KVPanel key={`kv-${generation}`} />
         <Panel id="logs" title="复制日志" eyebrow="03 / REPLICATED LOG">
           <div className="empty-state">等待节点日志</div>
         </Panel>

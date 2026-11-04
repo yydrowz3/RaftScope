@@ -18,7 +18,7 @@ test("guest shell, keyboard login, wrong password and logout", async () => {
   const { screen } = await renderConsole();
   await expect.element(screen.getByText("只读访客", { exact: true })).toBeVisible();
   await expect.element(screen.getByText("所有数据对访客可见。", { exact: false })).toBeVisible();
-  await expect.element(screen.getByRole("button", { name: "提交 KV 操作" })).toBeDisabled();
+  await expect.element(screen.getByRole("button", { name: "提交 Put" })).toBeDisabled();
   await screen.getByRole("button", { name: "管理员登录" }).click();
   await screen.getByLabelText("管理员密码").fill("wrong");
   await userEvent.keyboard("{Enter}");
