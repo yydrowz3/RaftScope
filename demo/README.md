@@ -4,6 +4,8 @@
 
 按修订后的 00–07 计划完成本地实现、验收与原生 Render 配置，交付为**可部署版本**。Docker 与 CI 工作流按用户要求取消；本次未创建 Render 服务、未上线、未 push。验证证据及范围见[交付验收](./docs/acceptance.md)。课程 `src/` 保持不变。
 
+还支持[前后端分离部署](./docs/split-deployment.md)：一个 Render Go Web Service + 一个 Static Site，前端同源 `/api` 转发到独立后端。两服务模板见[render.split.yaml](../render.split.yaml)，需要填写实际前后端地址。
+
 ## 环境
 
 使用 Linux / WSL、Bash、GNU Make、Python 3.9+，以及已验证的 Go **1.27.3**、Node **20.19.2**、pnpm **12.16.1**。Go race 测试需要可用的 C 编译器。当前环境已安装 Playwright 1.64.1 / Chromium，无需重复安装；新环境安装方法见[前端说明](./frontend/README.md#常用命令)。
@@ -23,10 +25,12 @@ make -C demo dev
 | 命令 | 行为 |
 |---|---|
 | `make -C demo test` | 串行运行后端 race/vet/模块校验、前端类型与构建、33 个组件测试、2 个真实双会话 E2E |
+| `make -C demo test-e2e-split` | 已构建前端与 API 两个独立进程的真实双会话 E2E |
+| `make -C demo build-backend` / `build-frontend` | 分别只构建后端 / 前端 |
 | `make -C demo build` | frozen install 后构建 `demo/build/demo` 与 `demo/build/web/` |
 | `make -C demo smoke` | 测试已构建产物的页面、权限/KV、20 SSE、无多数派健康、退出及重启 |
 | `make -C demo render-build` | 执行 Render 原生构建脚本，检查精确工具版本 |
-| `make -C demo validate-render` | 下载官方 JSON Schema，以 Ajv 校验根目录 Blueprint，需要网络与 curl |
+| `make -C demo validate-render` | 下载官方 JSON Schema，以 Ajv 校验单服务与分离部署两个 Blueprint，需要网络与 curl |
 
 只运行打包后的单进程服务：
 
@@ -51,6 +55,7 @@ STATIC_DIR="$PWD/demo/build/web" ALLOW_INSECURE_HTTP=true ./demo/build/demo
 
 - [架构](./docs/architecture.md)：数据流、锁、快照、代际隔离及单进程边界。
 - [接口](./docs/api.md)：权限、DTO、版本、限额、业务错误与 SSE。
+- [分离部署](./docs/split-deployment.md)：两个服务的构建、路由、域名与本地复现。
 - [部署与运维](./docs/deployment.md)：原生 Render 配置、密码、冷启动、日志与版本回退。
 - [验收记录](./docs/acceptance.md)：源码版本、实际命令、结果与验证限制。
 - [前端](./frontend/README.md) / [后端](./backend/README.md)：开发与测试入口。

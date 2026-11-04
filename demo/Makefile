@@ -4,9 +4,9 @@ SHELL := /bin/bash
 .NOTPARALLEL:
 DEMO_DIR := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
 
-.PHONY: help dev deps test test-backend test-frontend test-browser test-e2e build smoke render-build validate-render
+.PHONY: help dev deps test test-backend test-frontend test-browser test-e2e test-e2e-split build build-backend build-frontend smoke render-build validate-render
 help:
-	@echo 'make -C demo dev|test|build|smoke|render-build|validate-render'
+	@echo 'make -C demo dev|test|test-e2e-split|build|build-backend|build-frontend|smoke|render-build|validate-render'
 deps:
 	cd "$(DEMO_DIR)frontend" && pnpm install --frozen-lockfile
 dev: deps
@@ -20,9 +20,14 @@ test-browser:
 	cd "$(DEMO_DIR)frontend" && pnpm test:browser --run --browser.headless
 test-e2e:
 	cd "$(DEMO_DIR)frontend" && pnpm test:e2e
-build: test-frontend
-	mkdir -p "$(DEMO_DIR)build/web"
+test-e2e-split:
+	cd "$(DEMO_DIR)frontend" && pnpm test:e2e:split
+build: build-frontend build-backend
+build-backend:
+	mkdir -p "$(DEMO_DIR)build"
 	cd "$(DEMO_DIR)backend" && CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o ../build/demo ./cmd/demo
+build-frontend: test-frontend
+	mkdir -p "$(DEMO_DIR)build/web"
 	find "$(DEMO_DIR)build/web" -mindepth 1 -delete
 	cp -R "$(DEMO_DIR)frontend/dist/." "$(DEMO_DIR)build/web/"
 smoke:

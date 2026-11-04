@@ -6,9 +6,32 @@ import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import { playwright } from "@vitest/browser-playwright";
 
 import path from "path";
+import type { Plugin } from "vite";
+
+const staticFrontend = process.env.DEMO_E2E_STATIC === "true";
+const splitPreview: Plugin = {
+  name: "split-static-preview",
+  configurePreviewServer(server) {
+    // Match the Render template: /about rewrites, missing assets remain 404.
+    server.middlewares.use((req, _res, next) => {
+      if (req.url?.split("?")[0] === "/about") req.url = "/index.html";
+      next();
+    });
+  },
+};
 
 // https://vite.dev/config/
 export default defineConfig({
+  appType: staticFrontend ? "mpa" : "spa",
+  // Preview is only a local static-site proxy for split-deployment E2E.
+  preview: {
+    proxy: {
+      "/api": {
+        target: process.env.DEMO_API_TARGET ?? "http://127.0.0.1:8080",
+        changeOrigin: false,
+      },
+    },
+  },
   server: {
     proxy: {
       "/api": {
@@ -18,6 +41,7 @@ export default defineConfig({
     },
   },
   plugins: [
+    ...(staticFrontend ? [splitPreview] : []),
     tanstackRouter({
       target: "react",
       autoCodeSplitting: true,

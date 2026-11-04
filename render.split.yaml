@@ -1,0 +1,50 @@
+# Alternative to render.yaml: deploy the API and static frontend separately.
+# Before applying, replace BOTH example.invalid origins with the actual URLs.
+# Render does not interpolate environment variables in rewrite destinations.
+# yaml-language-server: $schema=https://render.com/schema/render.yaml.json
+services:
+  - type: web
+    name: kvserver-demo-api
+    runtime: go
+    plan: free
+    numInstances: 1
+    autoDeployTrigger: off
+    buildCommand: bash demo/scripts/render-build.sh backend
+    startCommand: bash demo/scripts/render-start.sh api
+    healthCheckPath: /healthz
+    envVars:
+      - key: GOTOOLCHAIN
+        value: go1.27.3
+      - key: PORT
+        value: "10000"
+      - key: PUBLIC_ORIGIN
+        value: https://replace-frontend.example.invalid
+      - key: ALLOW_INSECURE_HTTP
+        value: "false"
+      - key: ADMIN_PASSWORD
+        sync: false
+  - type: web
+    name: kvserver-demo-web
+    runtime: static
+    autoDeployTrigger: off
+    buildCommand: bash demo/scripts/render-build.sh frontend
+    staticPublishPath: demo/frontend/dist
+    envVars:
+      - key: NODE_VERSION
+        value: "20.19.2"
+      - key: SKIP_INSTALL_DEPS
+        value: "true"
+    routes:
+      - type: rewrite
+        source: /api/*
+        destination: https://replace-backend.example.invalid/api/*
+      - type: rewrite
+        source: /api
+        destination: https://replace-backend.example.invalid/api
+      - type: rewrite
+        source: /about
+        destination: /index.html
+    headers:
+      - path: /api/*
+        name: Cache-Control
+        value: no-store

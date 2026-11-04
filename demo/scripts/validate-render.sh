@@ -10,4 +10,4 @@ sha256sum "$schema_dir/render.schema.json"
 cd "$repo_root/demo/frontend"
 pnpm --package=ajv-cli@5.0.0 --package=ajv-formats@2.1.1 dlx ajv \
   validate --spec=draft2020 --strict=false -c ajv-formats \
-  -s "$schema_dir/render.schema.json" -d "$repo_root/render.yaml"
+  -s "$schema_dir/render.schema.json" -d "$repo_root/render.yaml" -d "$repo_root/render.split.yaml"

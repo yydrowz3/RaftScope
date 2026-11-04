@@ -126,3 +126,9 @@ Go 进程从 `STATIC_DIR` 读取前端 index.html；设置目录但缺少首页�
 原生 Render Blueprint 使用单实例、无磁盘、关闭自动部署；构建与启动脚本独立，启动由 exec 替换 shell 为唯一 Go 进程。TLS 由平台终止，应用使用明确的 HTTPS PUBLIC_ORIGIN（默认取平台外部 URL）校验同源，而不信任任意请求头。多个独立服务实例会拥有不同内存集群，因此不配置扩容。
 
 Docker 和 CI 工作流由用户取消；原生构建、生产启动语义及 Blueprint schema 只在本地验收，未声称线上部署已完成。具体操作、冷启动/重启的数据丢失与回退语义见[部署文档](./deployment.md)，证据见[交付验收](./acceptance.md)。
+
+## 前后端分离部署扩展
+
+[render.split.yaml](../../render.split.yaml) 将静态页面与 API 分别部署：静态站点响应页面/资源并将 /api 反向重写至 Go Web Service。浏览器持有前端域名的 Cookie，后端以配置的前端 PUBLIC_ORIGIN 校验变更请求，正式 Get/Put、SSE、集群生命周期和单进程三个节点的核心均不变。后端 api 模式清空 STATIC_DIR，不依赖 Node 或前端构建；前端构建不调用 Go。
+
+前端发布本身不重启后端；后端进程重建依旧清空数据和会话。API 转发的流式与缓存配置、模板实际域名填写、独立双进程浏览器验收及平台验证边界见[分离部署](./split-deployment.md)。

@@ -181,4 +181,10 @@ Validation:
 
 **可部署交付完成。** 00–07 的 31 个步骤已按修订范围验收并提交；07.3 保留原生 Render Blueprint，CI 工作流和 Docker 均按用户要求取消。07.2 提交为 `2f2bee5`，07.3 为 `622106c`；07.4 的实际提交通过 Git 历史 `Plan-Step: 07.4` 定位。
 
-已验证的最新可执行源码/构建配置为 `622106c7177c3e48fc884e5faee99331b0de95fc`；最终文档未改变运行源码。完整命令、工具版本和本地结果见[交付验收](../acceptance.md)，交互启动见[工程说明](../../README.md#统一本地命令)，后续用户自行部署见[部署文档](../deployment.md)。未 push、未创建 Render 服务、未执行线上验证。
+00–07 验收时的最后可执行源码/构建配置为 `622106c7177c3e48fc884e5faee99331b0de95fc`；最终文档未改变运行源码。完整命令、工具版本和本地结果见[交付验收](../acceptance.md)，交互启动见[工程说明](../../README.md#统一本地命令)，后续用户自行部署见[部署文档](../deployment.md)。未 push、未创建 Render 服务、未执行线上验证。
+
+## 后续扩展：前后端分离部署
+
+用户在 00–07 完成后追加分别部署前后端的要求。扩展保留原单服务方式，新增一个 Go API Web Service 与一个前端 Static Site 的[两服务配置](../../../render.split.yaml)和[操作说明](../split-deployment.md)。API 通过前端同源 rewrite 转发，继续采用 host-only/Secure/Strict Cookie；不增加跨站 token 持久化或任意来源 CORS。
+
+backend/frontend 独立构建、api-only 启动、静态前端与真实 API 的 2 个双会话 E2E、两个 Blueprint schema 及原有 `make -C demo test smoke` 回归（33 组件 / 2 个原有 E2E）已通过；完整记录见[扩展验收](../acceptance.md#后续扩展前后端分离部署)。扩展提交在 Git 历史中以 `Plan-Extension: split-deployment` 标识。Render 实际网络/服务创建未执行；Docker/CI 继续取消。

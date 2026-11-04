@@ -170,3 +170,5 @@ SSE 的 state/reset 帧附带 `retry: 1000` 重连间隔提示；浏览器仍可
 设置 `STATIC_DIR` 后，Go 同源提供前端页面；`/about` 等客户端路由可直接访问，缺失静态资源和未知 `/api` 路径返回 404，不返回首页。`/healthz` 始终走独立后端路由。未设置 STATIC_DIR 时仍提供 API，可供 Vite 代理使用。
 
 PORT、管理员密码、生产 PUBLIC_ORIGIN / Secure Cookie 与反向代理配置见[部署文档](./deployment.md#配置与运行时变量)。本地 HTTP 与生产 HTTPS 启动方式不同，不在前端保存密码或 Cookie 内容。
+
+前后端分离时，浏览器仍从前端同源 `/api` 发起请求，由 Static Site rewrite 到独立后端；PUBLIC_ORIGIN 设置为实际前端 HTTPS origin，api 启动模式禁用静态目录。既有 API/DTO、Cookie 与权限语义保持适用，不提供直接跨站 fetch 的 CORS。详见[分离部署](./split-deployment.md)。

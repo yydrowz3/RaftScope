@@ -2,11 +2,13 @@
 
 验收日期：2026-11-04（Asia/Shanghai）。结论：按修订后的实施范围，**可部署交付完成**；未上线、未推送。Docker、容器验收及 CI 工作流均由用户明确取消，未把它们列为待完成项。Render 服务创建与线上验证属于交付后的用户操作。
 
-## 验收源码与提交
+后续增加的前后端分离部署见[扩展说明](./split-deployment.md)，其单独验收记录见本文末尾。以下 00–07 记录保留当时的源码版本和结果。
+
+## 00–07 验收源码与提交
 
 - 07.1：`913cb99`，真实双会话 E2E 与 20 个 SSE 测试。
 - 07.2：`2f2bee55858842c58c4c0ee270b6b95608f3234d`，本地打包、静态页面与 Make 命令。
-- 07.3：`622106c7177c3e48fc884e5faee99331b0de95fc`，本次验证的最新可执行源码/构建配置版本。
+- 07.3：`622106c7177c3e48fc884e5faee99331b0de95fc`，00–07 验收时的最后可执行源码/构建配置版本。
 - 07.4：本文与最终 README / 架构 / API / 计划状态属于文档收口；最终提交可用下述命令定位，避免在提交中引用尚未生成的自身 SHA。
 
 ```bash
@@ -61,3 +63,20 @@ make -C demo build smoke
 ```
 
 交互运行请按[工程 README](../README.md#统一本地命令)输入运行时密码并启动 `make -C demo dev`。不要把密码写入前端、报告、Git 或持久化浏览器存储。
+
+## 后续扩展：前后端分离部署
+
+扩展基于 `65bb3b5`，实现两服务 Blueprint、backend/frontend 独立构建、api-only 生产启动与已构建静态前端的真实 E2E；核心 Raft/RSM/KV 与认证代码不变。扩展提交可通过 `git log -1 --grep='Plan-Extension: split-deployment'` 定位。原 00–07 验收记录属于扩展之前的基线。
+
+| 检查 | 结果 |
+|---|---|
+| 独立构建 | backend 模式用会失败的 Node/npm/pnpm 占位命令验证仍通过；frontend 模式用会失败的 Go 占位命令验证仍通过 |
+| API-only 启动 | 即使配置 STATIC_DIR 仍不提供页面/资源，公开健康与前端 Origin 登录正常；Cookie host-only/Secure/Strict；缺少显式前端 Origin 拒绝启动 |
+| `pnpm test:e2e:split` | 2/2 通过，真实 dist 前端 localhost 与 Go API 127.0.0.1 分开运行，登录 Cookie 属于前端；KV、四演示、访客同步、SSE 重连及取消/注销通过 |
+| Schema | 官方 Schema 同时验证 render.yaml 与 render.split.yaml 通过；分离模板中 reserved example.invalid 域名必须在部署前替换 |
+| 单服务回归 | `make -C demo test smoke` 全部通过：后端 race/vet/verify、前端构建、33 个组件测试、原有 2 个 E2E 和打包冒烟 |
+| 文档与样式 | 19 份 Markdown、101 个相对链接/锚点、22 个 Shell 示例与脚本语法通过；修改前端文件 Oxlint / Oxfmt 通过 |
+
+首次静态预览测试暴露预览服务器将缺失资源回退到首页，测试预览已修正为模板的明确 /about 重写和 assets 404，随后全部用例通过。没有跳过失败用例或修改共识判断。
+
+本地代理模拟已验证 Cookie、请求和 SSE 流；未创建 Render 两个服务，未验证实际 CDN 网络。Docker 和 CI 工作流仍不在范围内。

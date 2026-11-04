@@ -2,6 +2,8 @@
 
 交付采用原生 Go 单服务和内存数据，配置位于根目录 [render.yaml](../../render.yaml)。本次只完成本地验收与部署准备；以下平台操作留给用户后续执行，未创建服务、推送代码或进行线上验证。Docker 和 CI 工作流已按要求取消。
 
+也可使用[前后端分离部署](./split-deployment.md)，分别创建 API Web Service 与前端 Static Site；模板见[render.split.yaml](../../render.split.yaml)。下文单服务模式继续保留。
+
 ## 本地先验收
 
 在仓库根目录执行；工具版本与通过记录见[验收清单](./acceptance.md)。
@@ -77,6 +79,6 @@ stdout 为结构化 JSON，按 requestId、clusterId、route、code、status 和
 
 ## 配置验证的边界
 
-`make validate-render` 下载 Render 官方 JSON Schema，使用 Ajv（2020-12）和 ajv-formats 检查 YAML 的结构、类型与约束，并输出 schema SHA-256。它还需要网络访问和临时 pnpm 工具缓存，不需要 Render 账号。
+`make validate-render` 下载 Render 官方 JSON Schema，使用 Ajv（2020-12）和 ajv-formats 检查单服务及分离部署模板 YAML 的结构、类型与约束，并输出 schema SHA-256。它还需要网络访问和临时 pnpm 工具缓存，不需要 Render 账号。
 
 本地构建、生产启动命令、HTTPS Origin / Cookie 和真实进程冒烟均已验证。JSON Schema 通过不代表账号权限、区域容量、平台工具下载或线上运行已验证；这些属于用户实际创建服务后的检查，本次交付不包含线上结果。

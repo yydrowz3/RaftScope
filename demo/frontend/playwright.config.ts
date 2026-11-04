@@ -4,7 +4,9 @@ import { defineConfig } from "@playwright/test";
 
 // Inherit into workers and the server, without writing credentials to disk.
 process.env.DEMO_E2E_PASSWORD ??= randomBytes(24).toString("hex");
-const origin = "http://127.0.0.1:4173";
+const staticFrontend = process.env.DEMO_E2E_STATIC === "true";
+const frontendHost = staticFrontend ? "localhost" : "127.0.0.1";
+const origin = `http://${frontendHost}:4173`;
 
 export default defineConfig({
   testDir: "./e2e",
@@ -34,6 +36,7 @@ export default defineConfig({
         ALLOW_INSECURE_HTTP: "true",
         PUBLIC_ORIGIN: origin,
         TRUSTED_PROXY_CIDRS: "",
+        STATIC_DIR: "", // API process serves no frontend in either mode.
       },
       reuseExistingServer: false,
       gracefulShutdown: { signal: "SIGTERM", timeout: 10_000 },
@@ -41,7 +44,9 @@ export default defineConfig({
       stderr: "pipe",
     },
     {
-      command: "pnpm dev --host 127.0.0.1 --port 4173 --strictPort",
+      command: staticFrontend
+        ? "pnpm build && pnpm preview --host localhost --port 4173 --strictPort"
+        : "pnpm dev --host 127.0.0.1 --port 4173 --strictPort",
       url: origin,
       env: { DEMO_API_TARGET: "http://127.0.0.1:18080" },
       reuseExistingServer: false,

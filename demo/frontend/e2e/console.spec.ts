@@ -46,6 +46,19 @@ test("admin KV and node controls stream to an isolated anonymous viewer; reconne
     const viewer = await viewerContext.newPage();
     await viewer.goto("/");
     await live(viewer);
+    if (process.env.DEMO_E2E_STATIC === "true") {
+      // Real built assets on one server, API only on the other; /api is proxied.
+      expect((await viewer.request.get("http://127.0.0.1:18080/")).status()).toBe(404);
+      const html = await (await viewer.request.get("/")).text();
+      expect(html).toContain("/assets/");
+      expect(html).not.toContain("/@vite/client");
+      expect((await viewer.request.get("/assets/missing.js")).status()).toBe(404);
+      expect((await viewer.request.get("/api/missing")).status()).toBe(404);
+      await viewer.goto("/about");
+      await expect(viewer.getByRole("main")).toBeVisible();
+      await viewer.goto("/");
+      await live(viewer);
+    }
     await expect(viewer.getByRole("button", { name: "提交 Put" })).toBeDisabled();
     for (const [method, path, data] of [
       ["GET", "/api/kv?key=e2e", undefined],
@@ -71,6 +84,10 @@ test("admin KV and node controls stream to an isolated anonymous viewer; reconne
       expect((await response.json()).code).toBe("UNAUTHORIZED");
     }
     await login(admin);
+    if (process.env.DEMO_E2E_STATIC === "true") {
+      const domains = (await admin.context().cookies()).map((cookie) => cookie.domain);
+      expect(domains).toEqual(["localhost"]);
+    }
     await reset(admin);
     await expect.poll(() => clusterId(viewer)).toBe(await clusterId(admin));
     const kv = admin.getByRole("region", { name: "KV 操作台", exact: true });

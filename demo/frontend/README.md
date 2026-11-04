@@ -62,6 +62,7 @@ ALLOW_INSECURE_HTTP=true PUBLIC_ORIGIN=http://localhost:5173 go run ./cmd/demo
 | `pnpm format:check` | 只检查格式 |
 | `pnpm test` | 启动 Vitest 测试，交互模式下通常保持监听 |
 | `pnpm test --run --browser.headless` | 单次运行无头 Chromium 浏览器测试 |
+| `pnpm test:e2e:split` | 构建 dist 后运行独立静态前端 + Go API 的双会话 E2E |
 | `pnpm test:e2e` | 自动启动独立后端和 Vite，运行真实双会话 E2E，结束时清理进程 |
 | `pnpm test:browser` | 使用复用 Vite 配置的浏览器测试入口，支持相同的单次无头参数 |
 
@@ -159,3 +160,9 @@ pnpm test:browser --run --browser.headless --reporter=json --outputFile=/tmp/raf
 每次运行随机生成临时测试密码，只传给测试 worker 与测试后端。测试通过真实登录表单获得 Cookie，不保存 storageState；trace、截图和视频均关闭，避免凭据写入报告。`test-results/` 和浏览器报告已忽略。后端与 Vite 都由 Playwright 管理，收到 SIGTERM 后退出。
 
 两个独立 browser context 覆盖管理员/访客共享结果、匿名管理接口拒绝、KV 创建/Get/版本冲突、节点停止/恢复、SSE 真实断线重连、跨 clusterId 清理、注销、四个演示的实际完成以及故障阶段取消。Chromium 离线开关不保证关闭既有 SSE socket，测试通过集群重置关闭旧流，再在离线期间阻断重连。等待均观察 UI 或真实后端状态并设截止时间。
+
+## 独立静态部署
+
+前端可独立发布为 Render Static Site，构建命令 `bash demo/scripts/render-build.sh frontend`（仓库根目录），发布目录 `demo/frontend/dist`。它不调用 Go，也不需要管理员密码。`/api` 使用静态站点的外部 rewrite 转发，保持现有相对 fetch / EventSource 与第一方会话 Cookie，无需在 JavaScript 配置跨站鉴权。具体路由和地址配置见[分离部署](../docs/split-deployment.md)。
+
+`pnpm test:e2e:split` 复用真实流程用例；前端改为 localhost:4173 的已构建静态预览，后端仍为 127.0.0.1:18080 且不提供页面。预览仅重写 /about，缺失 assets 返回 404，与模板规则一致。不能与普通 E2E 同时运行，也不要在 E2E 进行时修改前端文件或启动另一套构建。

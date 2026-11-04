@@ -182,3 +182,7 @@ go mod verify
 从仓库根目录执行 `make -C demo build` 输出无 CGO 的 `demo/build/demo` 与 `demo/build/web`，`make -C demo smoke` 验证页面、权限/KV、20 个真实 SSE、无多数派健康检查、SIGTERM 任务归零及新进程的 clusterId/会话清空。构建使用 Go 1.27.3；本地二进制已验证。Docker 与 CI 工作流按用户要求取消。原生 Render 配置、构建/启动脚本和[部署说明](../docs/deployment.md)已完成；验证证据见[验收清单](../docs/acceptance.md)。
 
 生产使用 `bash demo/scripts/render-start.sh`（从仓库根目录）：它优先使用 PUBLIC_ORIGIN，否则取 RENDER_EXTERNAL_URL，强制 HTTPS Origin 与 Secure Cookie，设置静态目录并 exec Go。脚本已做本地实际启动验证，未执行 Render 上线。普通本地 HTTP 使用 `make -C demo dev` 或显式设置 STATIC_DIR / ALLOW_INSECURE_HTTP 的二进制启动方式。
+
+## 独立 API 部署
+
+`bash demo/scripts/render-build.sh backend` 只使用 Go 和 Make 构建；`bash demo/scripts/render-start.sh api` 要求显式设置前端 HTTPS PUBLIC_ORIGIN 并清空 STATIC_DIR。后端只提供 health/API，页面与资源均为 404。前端静态站点将 /api 同源转发至该后端，Cookie 继续使用 HttpOnly/Secure/SameSite=Strict，无需新增 CORS 或跨站 Cookie 配置。部署步骤与两个真实进程的 E2E 见[分离部署文档](../docs/split-deployment.md)。

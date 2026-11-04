@@ -262,3 +262,7 @@ Render 官方 Go 示例使用 SSE，可采用这一通信方式。[Render Go 示
 - Render 服务创建、实际部署、线上 URL 与线上验证不在当前范围；完成上述本地验收及部署准备后即可标记计划完成，不因缺少线上结果阻塞交付。
 
 当前环境已安装 Playwright 和 Chromium，后续检查直接使用现有工具及 Node.js `20.19.2`；只有实际运行出现 Node 兼容性错误时才提示更新。新建测试环境按需安装浏览器与系统依赖。本地进程与浏览器检查以实际执行结果为准；交付结果表述为“可部署版本”，不执行或声称完成 Render 上线验证。
+
+## 后续扩展：前后端分离部署
+
+00–07 的单进程三节点核心和既有单服务交付保持成立。用户后续要求分别部署前端与后端，新增[分离部署说明](./split-deployment.md)与 [render.split.yaml](../../render.split.yaml)：前端 Static Site 通过同源 /api rewrite 访问独立 Go Web Service。后端无需 Node/前端构建，前端无需 Go，现有 Cookie 和 CSRF Origin 校验继续适用。独立构建、真实静态前端双会话 E2E 与双 Blueprint schema 检查记录在[扩展验收](./acceptance.md#后续扩展前后端分离部署)。该扩展不创建云服务，仍不实现 Docker 或 CI。
