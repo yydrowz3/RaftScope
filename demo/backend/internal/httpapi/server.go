@@ -70,10 +70,8 @@ func NewHandler(options ...Options) *Server {
 		s.auth.Logout(w, r)
 		writeJSON(w, 200, s.auth.Session(r))
 	})))
-	// Scenario execution is added in plan 06.
-	for _, pattern := range []string{"POST /api/scenarios", "DELETE /api/scenarios/current"} {
-		s.mux.Handle(pattern, s.admin(http.NotFoundHandler()))
-	}
+	s.mux.Handle("POST /api/scenarios", s.admin(http.HandlerFunc(s.startScenario)))
+	s.mux.Handle("DELETE /api/scenarios/current", s.admin(http.HandlerFunc(s.cancelScenario)))
 	if s.cluster != nil {
 		s.mux.Handle("GET /api/kv", s.admin(http.HandlerFunc(s.get)))
 		s.mux.Handle("PUT /api/kv", s.admin(http.HandlerFunc(s.put)))
@@ -219,6 +217,8 @@ func writeError(w http.ResponseWriter, code api.ErrorCode) {
 	case api.NoKey:
 		status = 404
 		message = "键不存在"
+	case api.ScenarioBusy:
+		message = "演示正在占用集群控制权"
 	case api.VersionConflict:
 		message = "版本冲突，请重新读取"
 	case api.Timeout:

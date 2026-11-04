@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -89,7 +90,11 @@ func (s *Server) controlled(w http.ResponseWriter, r *http.Request, action func(
 		return
 	}
 	if err := action(); err != nil {
-		writeError(w, api.Timeout)
+		if errors.Is(err, cluster.ErrScenarioBusy) {
+			writeError(w, api.ScenarioBusy)
+		} else {
+			writeError(w, api.Timeout)
+		}
 		return
 	}
 	state := s.state()

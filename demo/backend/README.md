@@ -159,3 +159,10 @@ go test -race -timeout=120s ./...
 go vet ./...
 go mod verify
 ```
+
+
+## 演示执行器
+
+`Cluster.StartScenario` 原子占用共享控制权并创建新集群。运行器通过同一个 `admission.Executor` 执行正式 KV，使用私有 context 能力访问其捕获的一代集群；手动 KV 与节点/网络控制返回 SCENARIO_BUSY。选举复制与 Leader 故障切换已接入，其他两个流程在 06.2 接入。
+
+每步最长 10 秒，等待真实角色、提交和副本应用；不跨步骤等待持有控制锁。取消、失败和完成都恢复网络和被停止节点，之后释放控制权。reset/Close 先取消并等待旧运行器，再销毁或更换集群。步骤提示队列最多 128 条，由 observer 接入现有 500 条时间线；完整运行状态来自集群快照。

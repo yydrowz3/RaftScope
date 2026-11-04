@@ -7,7 +7,10 @@ import (
 )
 
 func State(s cluster.State) api.ClusterState {
-	result := api.ClusterState{ClusterID: s.ClusterID, Nodes: make([]api.NodeState, 0, 3), RecentOperations: make([]api.RecentOperation, 0, len(s.RecentOperations)), Scenario: api.ScenarioState{Status: api.ScenarioIdle}}
+	result := api.ClusterState{ClusterID: s.ClusterID, Nodes: make([]api.NodeState, 0, 3), RecentOperations: make([]api.RecentOperation, 0, len(s.RecentOperations)), Scenario: s.Scenario}
+	if result.Scenario.Status == "" {
+		result.Scenario.Status = api.ScenarioIdle
+	}
 	result.Network = api.NetworkState{Links: api.NetworkMatrix(s.Network.Links), Sent: s.Network.Stats.Sent, Succeeded: s.Network.Stats.Succeeded, Failed: s.Network.Stats.Failed}
 	for _, n := range s.Nodes {
 		dto := api.NodeState{ID: api.NodeID(n.ID), InstanceID: string(n.InstanceID), Running: n.Running, Role: api.Role(n.Role), Term: n.Term, FirstLogIndex: n.FirstLogIndex, LastLogIndex: n.LastLogIndex, CommitIndex: n.CommitIndex, LastApplied: n.LastApplied, SnapshotIndex: n.SnapshotIndex, SnapshotTerm: n.SnapshotTerm, StateBytes: n.StateBytes, SnapshotBytes: n.SnapshotBytes, Logs: make([]api.LogSummary, 0, len(n.Logs)), KV: make(map[string]api.KVValue, len(n.KV))}
@@ -36,6 +39,8 @@ func State(s cluster.State) api.ClusterState {
 }
 func Message(code api.ErrorCode) string {
 	switch code {
+	case api.ScenarioBusy:
+		return "演示正在占用集群控制权"
 	case api.NoKey:
 		return "键不存在"
 	case api.VersionConflict:

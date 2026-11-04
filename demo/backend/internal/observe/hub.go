@@ -132,6 +132,9 @@ func (h *Hub) refresh() {
 			h.add(&events, nil, api.EventOperationFinished, "管理员 KV 请求已完成")
 		}
 	}
+	for _, event := range raw.ScenarioEvents {
+		h.add(&events, nil, event.Type, event.Summary)
+	}
 	name := api.SSEState
 	if reset {
 		name = api.SSEReset

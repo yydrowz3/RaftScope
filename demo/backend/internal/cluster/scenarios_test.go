@@ -1,0 +1,192 @@
+package cluster_test
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"kvserver-demo/internal/admission"
+	"kvserver-demo/internal/api"
+	"kvserver-demo/internal/cluster"
+	"kvserver-demo/internal/core"
+	"kvserver-demo/internal/kv"
+	"kvserver-demo/internal/observe"
+	"kvserver-demo/internal/transport"
+)
+
+func scenarioCluster(t *testing.T, cfg cluster.Config) (*cluster.Cluster, *admission.Executor) {
+	t.Helper()
+	c, err := cluster.New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(c.Close)
+	return c, admission.NewExecutor(c, nil)
+}
+func await(t *testing.T, limit time.Duration, condition func() bool) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), limit)
+	defer cancel()
+	ticker := time.NewTicker(10 * time.Millisecond)
+	defer ticker.Stop()
+	for !condition() {
+		select {
+		case <-ctx.Done():
+			t.Fatal("condition deadline")
+		case <-ticker.C:
+		}
+	}
+}
+func terminal(s api.ScenarioState) bool {
+	return s.Status == api.ScenarioCompleted || s.Status == api.ScenarioFailed || s.Status == api.ScenarioCancelled
+}
+func TestElectionAndFailoverScenarios(t *testing.T) {
+	for _, id := range []api.ScenarioID{api.ElectionReplication, api.LeaderFailover} {
+		t.Run(string(id), func(t *testing.T) {
+			c, e := scenarioCluster(t, cluster.Config{Seed: 2026110401})
+			h := observe.New(c)
+			defer h.Close()
+			before := c.State().ClusterID
+			started, err := c.StartScenario(id, e)
+			if err != nil || started.RunID == nil || started.Status != api.ScenarioRunning {
+				t.Fatal(started, err)
+			}
+			if c.State().ClusterID == before || *started.RunID == c.State().ClusterID {
+				t.Fatal("run/cluster identity")
+			}
+			await(t, 12*time.Second, func() bool { return terminal(c.Scenario()) })
+			result := c.Scenario()
+			if result.Status != api.ScenarioCompleted || result.Progress != 1 || result.StepIndex != result.TotalSteps {
+				t.Fatal(result)
+			}
+			key, version, value := "demo-election", uint64(1), "Raft 达成共识"
+			if id == api.LeaderFailover {
+				key, version, value = "demo-failover", 2, "故障后"
+			}
+			for _, n := range c.State().Nodes {
+				entry := n.KV[key]
+				if !n.Running || entry.Version != version || entry.Value != value {
+					t.Fatal(n)
+				}
+			}
+			h.Refresh()
+			sub, code := h.Subscribe()
+			if code != "" {
+				t.Fatal(code)
+			}
+			defer sub.Close()
+			packet := <-sub.C
+			if !bytes.Contains(packet, []byte(`"type":"scenario-step"`)) || !bytes.Contains(packet, []byte(`"type":"scenario-finished"`)) {
+				t.Fatal(string(packet))
+			}
+			if c.Stats().ScenarioTasks != 0 || e.Active() != 0 {
+				t.Fatal("runner tasks leaked")
+			}
+		})
+	}
+}
+
+type pausedExecutor struct {
+	inner   *admission.Executor
+	entered chan struct{}
+}
+
+func (e pausedExecutor) Execute(ctx context.Context, command kv.Command) cluster.Outcome {
+	select {
+	case e.entered <- struct{}{}:
+	default:
+	}
+	<-ctx.Done()
+	return e.inner.Execute(ctx, command)
+}
+func TestScenarioOwnershipCancelAndReset(t *testing.T) {
+	c, e := scenarioCluster(t, cluster.Config{Seed: 2026110402})
+	held := pausedExecutor{e, make(chan struct{}, 1)}
+	run, err := c.StartScenario(api.ElectionReplication, held)
+	if err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-held.entered:
+	case <-time.After(3 * time.Second):
+		t.Fatal("did not reach write")
+	}
+	if _, err := c.StartScenario(api.LeaderFailover, e); !errors.Is(err, cluster.ErrScenarioBusy) {
+		t.Fatal(err)
+	}
+	if out := e.Execute(context.Background(), kv.Command{Operation: kv.Get, Key: "x"}); out.Result.Code != cluster.ScenarioBusy {
+		t.Fatal(out)
+	}
+	if err := c.StopNode(0); !errors.Is(err, cluster.ErrScenarioBusy) {
+		t.Fatal(err)
+	}
+	if err := c.StartNode(0); !errors.Is(err, cluster.ErrScenarioBusy) {
+		t.Fatal(err)
+	}
+	if err := c.SetLinks(transport.Matrix{{true, true, true}, {true, true, true}, {true, true, true}}); !errors.Is(err, cluster.ErrScenarioBusy) {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	state, err := c.CancelScenario(ctx)
+	if err != nil || state.Status != api.ScenarioCancelled {
+		t.Fatal(state, err)
+	}
+	if c.Stats().ScenarioTasks != 0 || e.Active() != 0 {
+		t.Fatal("cancel leaked work")
+	}
+	if _, err := c.StartScenario(api.ElectionReplication, held); err != nil {
+		t.Fatal(err)
+	}
+	old := c.State().ClusterID
+	next, err := c.Reset()
+	if err != nil || next == old || c.Scenario().Status != api.ScenarioIdle {
+		t.Fatal(next, err, c.Scenario())
+	}
+	if c.Stats().ScenarioTasks != 0 {
+		t.Fatal("reset leaked runner")
+	}
+	if state := c.Scenario(); state.RunID != nil && *state.RunID == *run.RunID {
+		t.Fatal("old run published after reset")
+	}
+	if err := c.StopNode(core.NodeID(2)); err != nil {
+		t.Fatal("manual control did not recover", err)
+	}
+}
+func TestStepTimeoutAndSharedAdmission(t *testing.T) {
+	c, e := scenarioCluster(t, cluster.Config{Seed: 2026110403, StepTimeout: time.Millisecond})
+	if _, err := c.StartScenario(api.ElectionReplication, e); err != nil {
+		t.Fatal(err)
+	}
+	await(t, time.Second, func() bool { return terminal(c.Scenario()) })
+	if s := c.Scenario(); s.Status != api.ScenarioFailed || s.Reason == nil || !strings.Contains(*s.Reason, "步骤超时") {
+		t.Fatal(s)
+	}
+	// Exhaust one frozen shared budget. The scenario must not bypass it or propose a write.
+	c2, _ := scenarioCluster(t, cluster.Config{Seed: 2026110404, StepTimeout: time.Second})
+	now := time.Now()
+	gate := admission.New(func() time.Time { return now })
+	for range admission.Burst {
+		release, code := gate.Acquire(context.Background())
+		if code != kv.OK {
+			t.Fatal(code)
+		}
+		release()
+	}
+	shared := admission.NewExecutor(c2, gate)
+	if _, err := c2.StartScenario(api.ElectionReplication, shared); err != nil {
+		t.Fatal(err)
+	}
+	await(t, 4*time.Second, func() bool { return terminal(c2.Scenario()) })
+	if s := c2.Scenario(); s.Status != api.ScenarioFailed || s.StepIndex != 2 {
+		t.Fatal(s)
+	}
+	for _, n := range c2.State().Nodes {
+		if len(n.KV) != 0 {
+			t.Fatal("scenario bypassed admission")
+		}
+	}
+}

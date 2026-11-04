@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"kvserver-demo/internal/api"
 	"kvserver-demo/internal/client"
 	"kvserver-demo/internal/core"
 	"kvserver-demo/internal/kv"
@@ -24,8 +25,9 @@ const RecentLimit = 20
 var ErrClosed = errors.New("cluster is closed")
 
 type Config struct {
-	Seed       int64                             // Nonzero test seed. Production delegates randomness to Raft.
-	WrapTarget func(client.Target) client.Target // Optional synchronous, cancellable fault adapter.
+	StepTimeout time.Duration                     // Tests may shorten the production 10-second step deadline.
+	Seed        int64                             // Nonzero test seed. Production delegates randomness to Raft.
+	WrapTarget  func(client.Target) client.Target // Optional synchronous, cancellable fault adapter.
 }
 type Outcome struct {
 	ClusterID, RequestID string
@@ -39,9 +41,12 @@ type State struct {
 	Nodes            [raft.NodeCount]core.NodeState
 	Network          transport.Snapshot
 	RecentOperations []Outcome
+	Scenario         api.ScenarioState
+	ScenarioEvents   []ScenarioEvent
 }
 type Stats struct {
 	ActiveRequests int
+	ScenarioTasks  int
 	Nodes          [raft.NodeCount]node.Stats
 	Network        transport.Snapshot
 }
@@ -61,16 +66,20 @@ type generation struct {
 	retiring bool // Protected by Cluster.mu, serializes admission with Wait.
 }
 type Cluster struct {
-	control     sync.Mutex
-	mu          sync.RWMutex
-	current     *generation
-	closed      bool
-	cfg         Config
-	lastRetired Stats
+	lifecycle      sync.Mutex // Serializes scenario start/cancel/reset/close, never ordinary run steps.
+	run            *scenarioRun
+	scenario       api.ScenarioState
+	scenarioEvents []ScenarioEvent
+	control        sync.Mutex
+	mu             sync.RWMutex
+	current        *generation
+	closed         bool
+	cfg            Config
+	lastRetired    Stats
 }
 
 func New(cfg Config) (*Cluster, error) {
-	c := &Cluster{cfg: cfg}
+	c := &Cluster{cfg: cfg, scenario: api.ScenarioState{Status: api.ScenarioIdle}}
 	g, err := c.create()
 	if err != nil {
 		return nil, err
@@ -152,6 +161,11 @@ func (c *Cluster) Execute(ctx context.Context, command kv.Command) Outcome {
 		outcome.Result = kv.Result{Code: client.Timeout}
 		return outcome
 	}
+	if code := c.checkOperationLocked(ctx); code != kv.OK {
+		c.mu.RUnlock()
+		outcome.Result = kv.Result{Code: code}
+		return outcome
+	}
 	g.requests.Add(1)
 	g.active.Add(1)
 	c.mu.RUnlock()
@@ -187,6 +201,7 @@ func (c *Cluster) Execute(ctx context.Context, command kv.Command) Outcome {
 func (c *Cluster) State() State {
 	c.mu.RLock()
 	g := c.current
+	scenario := cloneScenario(c.scenario)
 	c.mu.RUnlock()
 	if g == nil {
 		return State{}
@@ -195,7 +210,7 @@ func (c *Cluster) State() State {
 	nodes := g.nodes
 	recent := append([]Outcome{}, g.recent...)
 	g.mu.RUnlock()
-	state := State{ClusterID: g.id, Network: g.net.Snapshot(), RecentOperations: recent}
+	state := State{ClusterID: g.id, Network: g.net.Snapshot(), RecentOperations: recent, Scenario: scenario}
 	for id, n := range nodes {
 		if n != nil {
 			state.Nodes[id] = n.State()
@@ -218,13 +233,26 @@ func stats(g *generation) Stats {
 	}
 	return s
 }
-func (c *Cluster) Stats() Stats       { c.mu.RLock(); g := c.current; c.mu.RUnlock(); return stats(g) }
+func (c *Cluster) Stats() Stats {
+	c.mu.RLock()
+	g := c.current
+	running := c.run != nil
+	c.mu.RUnlock()
+	s := stats(g)
+	if running {
+		s.ScenarioTasks = 1
+	}
+	return s
+}
 func (c *Cluster) LastRetired() Stats { c.mu.RLock(); defer c.mu.RUnlock(); return c.lastRetired }
 func (c *Cluster) generation() (*generation, error) {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	if c.closed {
 		return nil, ErrClosed
+	}
+	if c.run != nil {
+		return nil, ErrScenarioBusy
 	}
 	if c.current == nil || c.current.retiring {
 		return nil, transport.ErrUnavailable
@@ -241,6 +269,9 @@ func (c *Cluster) StopNode(id core.NodeID) error {
 	if err != nil {
 		return err
 	}
+	return c.stopNode(g, id)
+}
+func (c *Cluster) stopNode(g *generation, id core.NodeID) error {
 	g.mu.RLock()
 	n := g.nodes[id]
 	g.mu.RUnlock()
@@ -257,6 +288,9 @@ func (c *Cluster) StartNode(id core.NodeID) error {
 	if err != nil {
 		return err
 	}
+	return c.startNode(g, id)
+}
+func (c *Cluster) startNode(g *generation, id core.NodeID) error {
 	g.mu.RLock()
 	old := g.nodes[id]
 	g.mu.RUnlock()
@@ -296,23 +330,39 @@ func (c *Cluster) retire(g *generation) {
 	c.mu.Unlock()
 }
 func (c *Cluster) Reset() (string, error) {
+	c.lifecycle.Lock()
+	defer c.lifecycle.Unlock()
+	c.cancelScenario(context.Background())
 	c.control.Lock()
 	defer c.control.Unlock()
-	g, err := c.generation()
-	if err != nil {
-		return "", err
+	return c.resetLocked()
+}
+func (c *Cluster) resetLocked() (string, error) {
+	c.mu.RLock()
+	g := c.current
+	closed := c.closed
+	c.mu.RUnlock()
+	if closed {
+		return "", ErrClosed
 	}
-	c.retire(g)
+	if g != nil {
+		c.retire(g)
+	}
 	next, err := c.create()
 	if err != nil {
 		return "", err
 	}
 	c.mu.Lock()
 	c.current = next
+	c.scenario = api.ScenarioState{Status: api.ScenarioIdle}
+	c.scenarioEvents = nil
 	c.mu.Unlock()
 	return next.id, nil
 }
 func (c *Cluster) Close() {
+	c.lifecycle.Lock()
+	defer c.lifecycle.Unlock()
+	c.cancelScenario(context.Background())
 	c.control.Lock()
 	defer c.control.Unlock()
 	c.mu.Lock()
@@ -331,8 +381,8 @@ func (c *Cluster) Close() {
 // Observation captures one generation and drains its bounded, nonblocking Raft
 // hints. The observer never proposes commands or calls back under algorithm locks.
 func (c *Cluster) Observation() (State, []raft.Event) {
-	c.mu.RLock()
-	defer c.mu.RUnlock()
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	g := c.current
 	if g == nil {
 		return State{}, nil
@@ -341,7 +391,8 @@ func (c *Cluster) Observation() (State, []raft.Event) {
 	nodes := g.nodes
 	recent := append([]Outcome{}, g.recent...)
 	g.mu.RUnlock()
-	state := State{ClusterID: g.id, Network: g.net.Snapshot(), RecentOperations: recent}
+	state := State{ClusterID: g.id, Network: g.net.Snapshot(), RecentOperations: recent, Scenario: cloneScenario(c.scenario), ScenarioEvents: append([]ScenarioEvent{}, c.scenarioEvents...)}
+	c.scenarioEvents = nil
 	events := make([]raft.Event, 0)
 	for id, n := range nodes {
 		if n == nil {

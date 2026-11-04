@@ -5,7 +5,7 @@
 [`src/types/api.ts`](../frontend/src/types/api.ts)。内部算法接口位于
 [`internal/core/interfaces.go`](../backend/internal/core/interfaces.go)。
 
-已实现健康检查、管理员会话、状态与 SSE、KV、节点启停、网络及重置接口。演示执行路由仍为受保护的占位路由，在 06 接入。
+已实现健康检查、管理员会话、状态与 SSE、KV、节点启停、网络及重置接口。演示路由已接入，当前实现选举复制与故障切换；分区与快照追赶在 06.2 接入。
 
 ## 编码与通用规则
 

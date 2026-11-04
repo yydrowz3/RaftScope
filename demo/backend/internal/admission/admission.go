@@ -79,6 +79,11 @@ func (e *Executor) Execute(ctx context.Context, command kv.Command) cluster.Outc
 	reject := func(code kv.Code) cluster.Outcome {
 		return cluster.Outcome{ClusterID: e.target.State().ClusterID, RequestID: rand.Text(), Time: start.UTC(), Command: command, Result: kv.Result{Code: code}, Duration: time.Since(start)}
 	}
+	if guard, ok := e.target.(interface{ CheckOperation(context.Context) kv.Code }); ok {
+		if code := guard.CheckOperation(ctx); code != kv.OK {
+			return reject(code)
+		}
+	}
 	if code := kv.Validate(command); code != kv.OK {
 		return reject(code)
 	}
