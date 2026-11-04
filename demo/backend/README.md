@@ -84,7 +84,7 @@ go test -race -timeout=90s ./...
 go vet ./...
 ```
 
-Raft 已与正式 KV 状态机、请求等待、状态机快照和集群生命周期组合。当前运行入口仍只提供健康检查；核心可通过 Go 接口和集成测试操作，HTTP 业务路由在 04 接入。
+Raft 已与正式 KV 状态机、请求等待、状态机快照和集群生命周期组合。运行入口已接入会话、HTTP 业务接口与 SSE，核心也可通过 Go 接口和集成测试操作。
 
 ## 版本 KV 状态机
 
@@ -112,7 +112,7 @@ go test -race -timeout=40s ./internal/rsm/... ./internal/kv/...
 
 `client.Client` 用并发安全的 Leader 缓存查找节点，单次尝试最多 1s，整体最多 5s，遵循更短父期限。业务结果直接返回；写入可能执行后，后续冲突/失败不能覆盖 WRITE_UNKNOWN。确定未交付的失败才保持确定超时语义。正式 Get 与 Put 均经 RSM。
 
-`cluster.Cluster` 串行执行 StartNode/StopNode/SetLinks/Reset/Close，节点目标状态操作可重复。每代共享集群有独立 context、网络、存储和 client；Reset 先禁止旧代请求、取消并等待请求及节点退出，再发布新 clusterId。请求结果保留原 clusterId 和独立 requestId，旧代迟到结果无法写入新代最近 20 条操作历史。当前仍没有 HTTP 业务路由，限流/鉴权在 04 接入。
+`cluster.Cluster` 串行执行 StartNode/StopNode/SetLinks/Reset/Close，节点目标状态操作可重复。每代共享集群有独立 context、网络、存储和 client；Reset 先禁止旧代请求、取消并等待请求及节点退出，再发布新 clusterId。请求结果保留原 clusterId 和独立 requestId，旧代迟到结果无法写入新代最近 20 条操作历史。HTTP 入口使用管理员会话与共用 admission.Executor，限制与边界见架构文档。
 
 ```bash
 go test -race -timeout=60s ./internal/node/... ./internal/client/... ./internal/cluster/...
@@ -138,10 +138,24 @@ go vet ./...
 go mod verify
 ```
 
-已覆盖并发/分区/重启/快照历史、已应用写入丢响应与超时后继续提交，以及连续 50 次节点停启和 20 次集群重置。未将课程测试、业务 HTTP/SSE 或前端接入计入本阶段完成范围。
+已覆盖并发/分区/重启/快照历史、已应用写入丢响应与超时后继续提交，以及连续 50 次节点停启和 20 次集群重置。课程测试与前端接入不计入核心测试范围；HTTP/SSE 由 internal/httpapi 测试独立验证。
 
 ## 管理员会话
 
 运行时通过 `ADMIN_PASSWORD` 设置单密码，不配置时公开观察仍可用，管理接口返回 `ADMIN_UNAVAILABLE`。会话只在进程内保存（最多 256 个），绝对有效期 8 小时；Cookie 默认 Secure、HttpOnly、SameSite=Strict。仅本地 HTTP 开发时显式设置 `ALLOW_INSECURE_HTTP=true`。
 
 变更请求必须携带匹配的 Origin。TLS 在反向代理终止时设置 `PUBLIC_ORIGIN=https://实际域名`，不带尾斜线；本地 Vite 联调设置 `PUBLIC_ORIGIN=http://localhost:5173`。不从任意客户端代理头推断协议。只有显式列入 `TRUSTED_PROXY_CIDRS` 的代理可以提供 X-Forwarded-For；从右到左遇到非信任地址即停止解析。登录限流每 IP 每分钟 5 次，最多保留 1024 个地址桶，超限拒绝新地址直至回收。
+
+## HTTP、SSE 与共享操作额度
+
+运行 `go run ./cmd/demo` 后，访客可使用 `/api/state`、`/api/events` 与 `/api/auth/session`。管理员登录后可操作 KV、节点、网络与重置；演示执行在 06 实现。所有请求体上限 8 KiB。`internal/admission.Executor` 为 HTTP 和后续演示共用的入口，通过 `httpapi.Options.KV` 注入，或复用构造后 `Server.KV`；每秒 5 次、突发 10 次、最多 16 在途。不得为演示另外创建额度或直接调用 Cluster.Execute 绕过准入。
+
+状态每 200ms 采集；SSE 首帧包含完整 state，历史最多 500 条、连接最多 20 个、每连接队列 8 批次，慢写期限 2 秒，15 秒心跳。reset 会清空旧事件并结束旧订阅，客户端重连获取新代完整状态。正式 Get/Put 走 Raft，展示接口读取不追加日志。
+
+stdout 输出 JSON 审计日志，包含 requestId、clusterId、结果与耗时，不包含凭据或完整值。SIGTERM 先拒绝新操作、取消请求和 SSE，再关闭集群，HTTP 退出期限 10 秒。进程重启清空全部数据与会话。
+
+```bash
+go test -race -timeout=120s ./...
+go vet ./...
+go mod verify
+```

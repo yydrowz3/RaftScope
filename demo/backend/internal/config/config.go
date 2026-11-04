@@ -3,12 +3,13 @@ package config
 
 import (
 	"fmt"
-	"kvserver-demo/internal/auth"
 	"net"
 	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
+
+	"kvserver-demo/internal/auth"
 )
 
 type Config struct {

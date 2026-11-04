@@ -145,14 +145,7 @@ func (h *Hub) refresh() {
 			continue
 		}
 		if reset { // Discard queued old-generation frames before the replacement.
-		drain:
-			for {
-				select {
-				case <-sub.queue:
-				default:
-					break drain
-				}
-			}
+			drainQueue(sub.queue)
 			sub.queue <- packet
 			h.stop(sub)
 			continue
@@ -160,6 +153,7 @@ func (h *Hub) refresh() {
 		select {
 		case sub.queue <- packet:
 		default:
+			drainQueue(sub.queue)
 			h.stop(sub)
 		}
 	}
@@ -218,4 +212,17 @@ func (h *Hub) Close() {
 	}
 	h.mu.Unlock()
 	<-h.done
+}
+
+func (h *Hub) ClusterID() string { h.mu.Lock(); defer h.mu.Unlock(); return h.state.ClusterID }
+
+// Caller holds Hub.mu and the queue is still open.
+func drainQueue(queue chan []byte) {
+	for {
+		select {
+		case <-queue:
+		default:
+			return
+		}
+	}
 }

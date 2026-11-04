@@ -29,6 +29,9 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	heartbeat := time.NewTicker(15 * time.Second)
 	defer heartbeat.Stop()
 	for {
+		if r.Context().Err() != nil {
+			return
+		}
 		select {
 		case <-r.Context().Done():
 			return

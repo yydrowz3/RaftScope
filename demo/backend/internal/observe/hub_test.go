@@ -164,6 +164,39 @@ func TestLiveObservationAndRecentOperations(t *testing.T) {
 	if !bytes.Contains(packet, []byte(`"type":"log-appended"`)) || !bytes.Contains(packet, []byte(`"type":"committed"`)) || !bytes.Contains(packet, []byte(`"type":"operation-finished"`)) {
 		t.Fatal(string(packet))
 	}
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		ready := true
+		for _, n := range c.State().Nodes {
+			if n.LastApplied < 2 {
+				ready = false
+			}
+		}
+		if ready {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("replication deadline")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	before := c.State()
+	for range 20 {
+		h.Refresh()
+		h.State()
+		sub, code := h.Subscribe()
+		if code != "" {
+			t.Fatal(code)
+		}
+		<-sub.C
+		sub.Close()
+	}
+	after := c.State()
+	for i := range before.Nodes {
+		if before.Nodes[i].LastLogIndex != after.Nodes[i].LastLogIndex {
+			t.Fatal("live observer created proposal")
+		}
+	}
 	if _, err := c.Reset(); err != nil {
 		t.Fatal(err)
 	}

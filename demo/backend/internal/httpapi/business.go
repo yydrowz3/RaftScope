@@ -36,7 +36,8 @@ func (s *Server) execute(w http.ResponseWriter, r *http.Request, command kv.Comm
 		writeError(w, api.InvalidArgument)
 		return
 	}
-	result := s.cluster.Execute(r.Context(), command)
+	result := s.KV.Execute(r.Context(), command)
+	metadata(w, result.RequestID, result.ClusterID)
 	if s.observer != nil {
 		s.observer.Refresh()
 	}
@@ -91,7 +92,12 @@ func (s *Server) controlled(w http.ResponseWriter, r *http.Request, action func(
 		writeError(w, api.Timeout)
 		return
 	}
-	writeJSON(w, 200, s.state())
+	state := s.state()
+	if record, ok := w.(*responseLog); ok {
+		record.clusterID = state.ClusterID
+	}
+	s.logger.Info("cluster control", "requestId", w.Header().Get("X-Request-ID"), "clusterId", state.ClusterID, "route", r.Pattern, "nodeId", r.PathValue("id"), "code", "OK")
+	writeJSON(w, 200, state)
 }
 func (s *Server) nodeControl(w http.ResponseWriter, r *http.Request) {
 	raw := r.PathValue("id")

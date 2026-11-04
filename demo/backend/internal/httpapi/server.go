@@ -2,10 +2,18 @@
 package httpapi
 
 import (
+	"bytes"
+	"context"
+	"crypto/rand"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"net/http"
+	"sync"
+	"time"
+	"unicode/utf8"
 
+	"kvserver-demo/internal/admission"
 	"kvserver-demo/internal/api"
 	"kvserver-demo/internal/auth"
 	"kvserver-demo/internal/observe"
@@ -15,6 +23,8 @@ type Options struct {
 	Auth     auth.Config
 	Observer *observe.Hub
 	Cluster  Business
+	KV       *admission.Executor
+	Logger   *slog.Logger
 }
 type Server struct {
 	mux      *http.ServeMux
@@ -22,6 +32,15 @@ type Server struct {
 	observer *observe.Hub
 	cluster  Business
 	control  chan struct{}
+	KV       *admission.Executor
+	logger   *slog.Logger
+	ctx      context.Context
+	cancel   context.CancelFunc
+	mu       sync.Mutex
+	closing  bool
+	requests sync.WaitGroup
+	stop     sync.Once
+	done     chan struct{}
 }
 
 func NewHandler(options ...Options) *Server {
@@ -30,6 +49,16 @@ func NewHandler(options ...Options) *Server {
 		opts = options[0]
 	}
 	s := &Server{mux: http.NewServeMux(), auth: auth.New(opts.Auth), observer: opts.Observer, cluster: opts.Cluster, control: make(chan struct{}, 1)}
+	s.ctx, s.cancel = context.WithCancel(context.Background())
+	s.done = make(chan struct{})
+	s.KV = opts.KV
+	if s.KV == nil && s.cluster != nil {
+		s.KV = admission.NewExecutor(s.cluster, nil)
+	}
+	s.logger = opts.Logger
+	if s.logger == nil {
+		s.logger = slog.New(slog.NewJSONHandler(io.Discard, nil))
+	}
 	s.mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, api.HealthResponse{Status: "ok"}) })
 	if s.observer != nil {
 		s.mux.HandleFunc("GET /api/state", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, s.observer.State()) })
@@ -41,7 +70,7 @@ func NewHandler(options ...Options) *Server {
 		s.auth.Logout(w, r)
 		writeJSON(w, 200, s.auth.Session(r))
 	})))
-	// Reserve protected routes until business handlers are attached in 04.3/06.
+	// Scenario execution is added in plan 06.
 	for _, pattern := range []string{"POST /api/scenarios", "DELETE /api/scenarios/current"} {
 		s.mux.Handle(pattern, s.admin(http.NotFoundHandler()))
 	}
@@ -59,8 +88,111 @@ func NewHandler(options ...Options) *Server {
 	}
 	return s
 }
-func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) { s.mux.ServeHTTP(w, r) }
+func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	start := time.Now()
+	admitted := false
+	record := &responseLog{ResponseWriter: w, requestID: rand.Text(), result: "OK"}
+	record.Header().Set("X-Request-ID", record.requestID)
+	defer func() {
+		if admitted {
+			defer s.requests.Done()
+		}
+		if record.clusterID == "" && s.observer != nil {
+			record.clusterID = s.observer.ClusterID()
+		}
+		s.logger.Info("HTTP request", "requestId", record.requestID, "clusterId", record.clusterID, "route", r.Pattern, "method", r.Method, "code", record.result, "status", record.status, "durationMs", time.Since(start).Milliseconds())
+	}()
+	s.mu.Lock()
+	if s.closing {
+		s.mu.Unlock()
+		writeError(record, api.Timeout)
+		return
+	}
+	s.requests.Add(1)
+	admitted = true
+	s.mu.Unlock()
+	ctx, cancel := context.WithCancel(r.Context())
+	stop := context.AfterFunc(s.ctx, cancel)
+	defer func() { stop(); cancel() }()
+	if s.ctx.Err() != nil {
+		cancel()
+	}
+	if r.URL.Path != "/api/events" {
+		var bounded context.CancelFunc
+		ctx, bounded = context.WithTimeout(ctx, 5*time.Second)
+		defer bounded()
+	}
+	r = r.WithContext(ctx)
+	r.Body = http.MaxBytesReader(record, r.Body, 8*1024)
+	data, err := io.ReadAll(r.Body)
+	if err != nil || r.ContentLength > 8*1024 {
+		writeError(record, api.InvalidArgument)
+		return
+	}
+	if ctx.Err() != nil {
+		writeError(record, api.Timeout)
+		return
+	}
+	r.Body = io.NopCloser(bytes.NewReader(data))
+	s.mux.ServeHTTP(record, r)
+}
+
+// BeginShutdown prevents admission before cancellation, then retires streams.
+func (s *Server) BeginShutdown() {
+	s.stop.Do(func() {
+		s.mu.Lock()
+		s.closing = true
+		s.cancel()
+		s.mu.Unlock()
+		if s.KV != nil {
+			s.KV.Close()
+		}
+		if s.observer != nil {
+			s.observer.Close()
+		}
+		go func() { s.requests.Wait(); close(s.done) }()
+	})
+}
+func (s *Server) Close() { s.BeginShutdown(); <-s.done }
+func (s *Server) ActiveRequests() int {
+	if s.KV == nil {
+		return 0
+	}
+	return s.KV.Active()
+}
+
+type responseLog struct {
+	http.ResponseWriter
+	requestID, clusterID, result string
+	status                       int
+}
+
+func (w *responseLog) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+func (w *responseLog) WriteHeader(status int) {
+	if w.status == 0 {
+		w.status = status
+		w.ResponseWriter.WriteHeader(status)
+	}
+}
+func (w *responseLog) Write(data []byte) (int, error) {
+	if w.status == 0 {
+		w.WriteHeader(200)
+	}
+	return w.ResponseWriter.Write(data)
+}
+func metadata(w http.ResponseWriter, requestID, clusterID string) {
+	if record, ok := w.(*responseLog); ok {
+		record.requestID = requestID
+		record.clusterID = clusterID
+		record.Header().Set("X-Request-ID", requestID)
+	}
+}
 func writeJSON(w http.ResponseWriter, status int, value any) {
+	if record, ok := w.(*responseLog); ok {
+		if e, ok := value.(api.Error); ok {
+			record.result = string(e.Code)
+		}
+	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(value)
@@ -100,7 +232,12 @@ func writeError(w http.ResponseWriter, code api.ErrorCode) {
 }
 func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 	r.Body = http.MaxBytesReader(w, r.Body, 8*1024)
-	d := json.NewDecoder(r.Body)
+	data, err := io.ReadAll(r.Body)
+	if err != nil || !utf8.Valid(data) {
+		writeError(w, api.InvalidArgument)
+		return false
+	}
+	d := json.NewDecoder(bytes.NewReader(data))
 	d.DisallowUnknownFields()
 	if err := d.Decode(v); err != nil {
 		writeError(w, api.InvalidArgument)
@@ -159,4 +296,26 @@ func (s *Server) admin(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// Resources exposes bounded caches and active budgets for lifecycle checks.
+type Resources struct {
+	Sessions, LoginIPs, Connections, Events, InFlightKV int
+	RecentOperations, MaxNodeLogs, MaxNodeKeys          int
+}
+
+func (s *Server) Resources() Resources {
+	var result Resources
+	result.Sessions, result.LoginIPs = s.auth.Counts()
+	result.InFlightKV = s.ActiveRequests()
+	if s.observer != nil {
+		result.Connections, result.Events = s.observer.Counts()
+		state := s.observer.State()
+		result.RecentOperations = len(state.RecentOperations)
+		for _, n := range state.Nodes {
+			result.MaxNodeLogs = max(result.MaxNodeLogs, len(n.Logs))
+			result.MaxNodeKeys = max(result.MaxNodeKeys, len(n.KV))
+		}
+	}
+	return result
 }

@@ -38,9 +38,15 @@ func run(logger *slog.Logger) error {
 	defer observer.Close()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	handler := httpapi.NewHandler(httpapi.Options{Auth: cfg.Auth, Observer: observer, Cluster: business, Logger: logger})
+	defer handler.Close()
 	server := &http.Server{
 		Addr:              cfg.Address,
-		Handler:           httpapi.NewHandler(httpapi.Options{Auth: cfg.Auth, Observer: observer, Cluster: business}),
+		Handler:           handler,
+		ReadTimeout:       5 * time.Second,
+		WriteTimeout:      6 * time.Second,
+		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    16 * 1024,
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	done := make(chan error, 1)
@@ -51,10 +57,15 @@ func run(logger *slog.Logger) error {
 	case <-ctx.Done():
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
+		handler.BeginShutdown()
+		business.Close()
 		if err := server.Shutdown(shutdownCtx); err != nil {
 			_ = server.Close()
 			return err
 		}
+		handler.Close()
+		connections, _ := observer.Counts()
+		logger.Info("shutdown complete", "requests", handler.ActiveRequests(), "subscriptions", connections, "clusterRequests", business.Stats().ActiveRequests)
 		err = <-done
 	}
 	if errors.Is(err, http.ErrServerClosed) {

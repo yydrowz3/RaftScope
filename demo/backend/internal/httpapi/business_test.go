@@ -30,6 +30,7 @@ func apiFixture(t *testing.T, cfg cluster.Config) (*Server, *http.Cookie, *clust
 	h := observe.New(c)
 	t.Cleanup(h.Close)
 	s := NewHandler(Options{Auth: auth.Config{Password: "secret", InsecureHTTP: true}, Cluster: c, Observer: h})
+	t.Cleanup(s.Close)
 	w := request(s, "POST", "/api/auth/login", `{"password":"secret"}`, nil, "http://demo.test")
 	if w.Code != 200 {
 		t.Fatal(w.Body)

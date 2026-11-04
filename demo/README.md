@@ -6,7 +6,7 @@
 
 - 前端已初始化 React / TypeScript / Vite / pnpm 工程，接入文件路由、Query Provider、Tailwind、shadcn / Base UI、React Compiler 和 Vitest 浏览器测试配置。
 - Zustand、TanStack Form 等业务依赖已安装；集群控制台、SSE、登录和 KV 交互尚待实现。
-- 独立 Go 后端已提供配置解析、`/healthz`、内存存储、可分区/可取消的模拟 RPC、Raft/RSM 与带版本 KV 三节点集群；已验证快照恢复、线性一致性与任务释放。已接入管理员会话、业务 HTTP/SSE 与 Vite 开发代理；资源限制和退出流程在 04.4 验证，Docker、Render 及完整前后端流程测试尚待实施。
+- 独立 Go 后端已提供配置解析、`/healthz`、内存存储、可分区/可取消的模拟 RPC、Raft/RSM 与带版本 KV 三节点集群；已验证快照恢复、线性一致性与任务释放。已接入管理员会话、业务 HTTP/SSE 与 Vite 开发代理；已具备有界资源、结构化审计日志和优雅退出；Docker、Render 及完整前后端流程测试尚待实施。
 - 原课程实现仍保留在仓库的 `src/` 目录。
 
 ## 文档入口
