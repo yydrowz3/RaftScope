@@ -26,12 +26,15 @@ type cluster struct {
 	history       [NodeCount]map[int]core.ApplyMsg
 	collectCancel [NodeCount]context.CancelFunc
 	collectWG     sync.WaitGroup
+	transform     func(from, to int, p core.Peer) core.Peer
+	generations   [NodeCount]int
 }
 
-func newCluster(t *testing.T, seed int64) *cluster {
+func newCluster(t *testing.T, seed int64) *cluster { return newClusterWithPeers(t, seed, nil) }
+func newClusterWithPeers(t *testing.T, seed int64, transform func(from, to int, p core.Peer) core.Peer) *cluster {
 	t.Helper()
 	t.Logf("raft seed=%d", seed)
-	c := &cluster{t: t, net: transport.New(), seed: seed}
+	c := &cluster{t: t, net: transport.New(), seed: seed, transform: transform}
 	t.Cleanup(func() {
 		if t.Failed() {
 			t.Log(c.diagnostics())
@@ -66,8 +69,10 @@ func newCluster(t *testing.T, seed int64) *cluster {
 
 func (c *cluster) prepare(id int) {
 	c.t.Helper()
+	c.generations[id]++
+	c.t.Logf("node=%d generation=%d seed=%d", id, c.generations[id], c.seed+int64(id)*1009+int64(c.generations[id]-1)*100003)
 	c.apply[id] = make(chan core.ApplyMsg)
-	r, err := New(Config{ID: core.NodeID(id), Storage: c.stores[id], ApplyCh: c.apply[id], Random: rand.New(rand.NewSource(c.seed + int64(id)*1009))})
+	r, err := New(Config{ID: core.NodeID(id), Storage: c.stores[id], ApplyCh: c.apply[id], Random: rand.New(rand.NewSource(c.seed + int64(id)*1009 + int64(c.generations[id]-1)*100003))})
 	if err != nil {
 		c.t.Fatal(err)
 	}
@@ -138,6 +143,9 @@ func (c *cluster) run(id int) {
 		p, err := c.endpoints[id].Peer(core.NodeID(to))
 		if err != nil {
 			c.t.Fatal(err)
+		}
+		if c.transform != nil {
+			p = c.transform(id, to, p)
 		}
 		peers[to] = p
 	}

@@ -229,6 +229,7 @@ func TestCapacityDoesNotStopFollowerCatchup(t *testing.T) {
 
 func TestStopUnblocksApplyAndApplicationNeedsAck(t *testing.T) {
 	apply := make(chan core.ApplyMsg)
+	t.Log("raft seed=9")
 	r, err := New(Config{ID: 0, Storage: storage.New(), ApplyCh: apply, Random: rand.New(rand.NewSource(9))})
 	if err != nil {
 		t.Fatal(err)
@@ -282,7 +283,8 @@ func (p *slowAppendPeer) AppendEntries(ctx context.Context, args core.AppendEntr
 }
 func TestOneReplicationWorkerPerPeer(t *testing.T) {
 	slow := &slowAppendPeer{}
-	r, err := New(Config{ID: 0, Storage: storage.New()})
+	t.Log("raft seed=2026110426")
+	r, err := New(Config{ID: 0, Storage: storage.New(), Random: rand.New(rand.NewSource(2026110426))})
 	if err != nil {
 		t.Fatal(err)
 	}

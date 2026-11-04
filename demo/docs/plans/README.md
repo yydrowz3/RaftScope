@@ -84,7 +84,7 @@ Validation:
 - [x] 02.1 选举、持久化与可停止循环
 - [x] 02.2 日志复制、提交与应用
 - [x] 02.3 快照压缩与安装
-- [ ] 02.4 故障与并发回归
+- [x] 02.4 故障与并发回归
 
 ### 03 RSM、KV 与集群
 
@@ -137,3 +137,4 @@ Validation:
 | 02.1 | `go test -race -timeout=60s ./internal/raft/...`；暂存审查与 `git diff --cached --check` | 通过；选举、竞争、少数派、Leader 停止重选、term/vote/快照成对恢复、损坏拒绝启动、并发 Stop、队列有界；测试记录 seed，失败输出 term/日志/索引 |
 | 02.2 | `go test -race -timeout=90s ./internal/raft/...`；暂存审查与 `git diff --cached --check` | 通过；并发提案、命令/应用副本隔离、多数派提交、少数派冲突覆盖、当前任期空操作、commit 单调监控、容量拒绝/追赶/释放后恢复、单复制任务及阻塞应用 Stop |
 | 02.3 | `go test -race -timeout=90s ./internal/raft/...`；暂存审查与 `git diff --cached --check` | 通过；压缩边界及释放容量、快照字节隔离、实际 InstallSnapshot 与后续复制、过期拒绝、阻塞命令/连续快照应用顺序、匹配/冲突后缀处理、重启及固定初始快照恢复 |
+| 02.4 | `go test -race -timeout=90s ./internal/raft/...`；`go test -race -timeout=120s ./internal/raft/... -run '^TestFault' -count=5`；`go test -race -timeout=90s ./...`、`go vet ./...`；相对链接、课程代码隔离与暂存检查 | 全部通过；3 组新增组合各重复 5 次：分区/重启/快照及全体恢复、快照后 Leader 更替、成功旧任期响应迟到；夹具 seed 分实例记录，无课程 daemon 依赖 |

@@ -81,6 +81,7 @@ func (p quietPeer) InstallSnapshot(ctx context.Context, _ core.InstallSnapshotAr
 }
 func unitNode(t *testing.T, store core.Storage, peer core.Peer) *Raft {
 	t.Helper()
+	t.Log("raft seed=7")
 	r, err := New(Config{ID: 0, Storage: store, Random: rand.New(rand.NewSource(7))})
 	if err != nil {
 		t.Fatal(err)

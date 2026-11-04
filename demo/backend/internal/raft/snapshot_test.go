@@ -152,6 +152,7 @@ func TestSnapshotApplicationOrderAndStaleRejection(t *testing.T) {
 	}
 	saveFixture(t, store, persistentState{Version: 1, Term: 2, VotedFor: -1, Log: log}, nil)
 	apply := make(chan core.ApplyMsg)
+	t.Log("raft seed=3")
 	r, err := New(Config{ID: 0, Storage: store, ApplyCh: apply, Random: rand.New(rand.NewSource(3))})
 	if err != nil {
 		t.Fatal(err)

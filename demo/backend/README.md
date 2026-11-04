@@ -74,3 +74,14 @@ go test -race ./internal/raft/...
 `Snapshot(index, data)` 只压缩状态机已确认应用的前缀，重新分配日志保留区并仅保存边界 index/term，释放旧命令引用。状态与快照成对保存；状态机索引由上层放进快照内容，Raft 只把快照视为不透明字节。
 
 Follower 落后到 Leader 已压缩的范围时，固定复制循环改发 InstallSnapshot，然后继续复制后缀。接收方拒绝已交付或过期边界，只在边界 term 匹配时保留后缀。安装先持久化并排队，通过同一个 applier 按序交付；LastApplied 等待状态机确认，不能因存储了快照就提前报告已应用。连续快照可跳过被覆盖的日志，上层仍按通道顺序处理和确认。
+
+Raft 集成测试使用演示模块自己的三节点夹具与模拟网络，不运行课程 daemon。每次节点启动使用可复现的独立 seed，失败报告包含 seed、角色、term、日志范围、commitIndex、lastApplied 和快照边界。观测等待使用实际条件与截止时间，不以固定睡眠判定共识完成。故障组合覆盖分区中的多 Leader 本地认知、节点/全体重启、快照后的 Leader 更替，以及旧任期成功响应迟到；判断依据是提交和应用历史。
+
+```bash
+go test -race -timeout=90s ./internal/raft/...
+go test -race -timeout=120s ./internal/raft/... -run '^TestFault' -count=5
+go test -race -timeout=90s ./...
+go vet ./...
+```
+
+02 计划已完成独立 Raft 验证；正式 KV 的状态机、请求等待、快照内容与集群生命周期在 03 接入。当前运行入口仍只提供健康检查，不能通过业务 API 操作上述测试集群。
