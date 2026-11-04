@@ -26,10 +26,9 @@ const (
 )
 
 var (
-	ErrStopped     = errors.New("raft is stopped")
-	ErrNotRunning  = errors.New("raft is not running")
-	ErrInvalidRPC  = errors.New("invalid raft RPC")
-	ErrUnsupported = errors.New("raft operation is not implemented yet")
+	ErrStopped    = errors.New("raft is stopped")
+	ErrNotRunning = errors.New("raft is not running")
+	ErrInvalidRPC = errors.New("invalid raft RPC")
 )
 
 type Config struct {
@@ -43,10 +42,12 @@ type Config struct {
 type EventKind string
 
 const (
-	RoleChanged EventKind = "role-changed"
-	LogAppended EventKind = "log-appended"
-	Committed   EventKind = "committed"
-	Applied     EventKind = "applied"
+	RoleChanged       EventKind = "role-changed"
+	LogAppended       EventKind = "log-appended"
+	Committed         EventKind = "committed"
+	Applied           EventKind = "applied"
+	SnapshotCreated   EventKind = "snapshot-created"
+	SnapshotInstalled EventKind = "snapshot-installed"
 )
 
 type Event struct {
@@ -91,6 +92,7 @@ type Raft struct {
 	nextIndex        [NodeCount]int
 	matchIndex       [NodeCount]int
 	applyCond        *sync.Cond
+	pendingSnapshot  *core.ApplyMsg
 	electionDeadline time.Time
 	nextHeartbeat    time.Time
 	votes            [NodeCount]bool

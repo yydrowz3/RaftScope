@@ -1,6 +1,7 @@
 package raft
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -169,9 +170,30 @@ func (r *Raft) replicate(id int) {
 		}
 		next := r.nextIndex[id]
 		if next <= r.base() {
+			args := core.InstallSnapshotArgs{Term: r.term, LeaderID: r.id, LastIncludedIndex: r.base(), LastIncludedTerm: r.log[0].Term, Data: bytes.Clone(r.snapshot)}
 			r.mu.Unlock()
-			return
-		} // Snapshot path added in 02.3.
+			ctx, cancel := context.WithTimeout(r.ctx, rpcTimeout)
+			reply, err := r.peers[id].InstallSnapshot(ctx, args)
+			cancel()
+			r.mu.Lock()
+			if r.stopped {
+				r.mu.Unlock()
+				return
+			}
+			if err == nil && reply.Term > r.term {
+				_ = r.followerLocked(reply.Term)
+				r.mu.Unlock()
+				return
+			}
+			if err != nil || r.role != core.Leader || r.term != args.Term || reply.Term != args.Term {
+				r.mu.Unlock()
+				return
+			}
+			r.matchIndex[id] = max(r.matchIndex[id], args.LastIncludedIndex)
+			r.nextIndex[id] = max(r.nextIndex[id], args.LastIncludedIndex+1)
+			r.mu.Unlock()
+			continue
+		}
 		end := min(r.last()+1, next+128)
 		args := core.AppendEntriesArgs{Term: r.term, LeaderID: r.id, PrevLogIndex: next - 1, PrevLogTerm: r.termAt(next - 1), LeaderCommit: r.commitIndex,
 			Entries: append([]core.LogEntry(nil), r.log[next-r.base():end-r.base()]...)}
@@ -222,67 +244,4 @@ func (r *Raft) replicate(id int) {
 		r.nextIndex[id] = newNext
 		r.mu.Unlock()
 	}
-}
-
-// AckApplied is called only after the ordered state machine finishes a message.
-// Delivery to ApplyCh is intentionally not reported as application success.
-func (r *Raft) AckApplied(index int) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.stopped {
-		return ErrStopped
-	}
-	if index <= r.lastApplied {
-		return nil
-	}
-	if index > r.delivered || index > r.commitIndex || (index != r.lastApplied+1 && index != r.base()) {
-		return ErrInvalidApply
-	}
-	r.lastApplied = index
-	r.emitLocked(Applied, index)
-	return nil
-}
-
-func (r *Raft) applier() {
-	defer r.wg.Done()
-	for {
-		r.mu.Lock()
-		for !r.stopped && r.delivered >= r.commitIndex {
-			r.applyCond.Wait()
-		}
-		if r.stopped {
-			r.mu.Unlock()
-			return
-		}
-		index := r.delivered + 1
-		entry := r.log[index-r.base()]
-		r.delivered = index
-		r.mu.Unlock()
-		owned, err := codec.Clone(entry)
-		if err != nil {
-			r.mu.Lock()
-			r.fatalErr = fmt.Errorf("copy apply entry: %w", err)
-			r.stopped = true
-			r.cancel()
-			r.applyCond.Broadcast()
-			r.mu.Unlock()
-			return
-		}
-		msg := core.ApplyMsg{CommandValid: true, Command: owned.Command, CommandIndex: index, CommandTerm: owned.Term, Internal: owned.Internal}
-		select {
-		case r.applyCh <- msg:
-		case <-r.ctx.Done():
-			return
-		}
-	}
-}
-
-func (r *Raft) InstallSnapshot(ctx context.Context, args core.InstallSnapshotArgs) (core.InstallSnapshotReply, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	reply := core.InstallSnapshotReply{Term: r.term}
-	if err := r.checkLocked(ctx); err != nil {
-		return reply, err
-	}
-	return reply, ErrUnsupported
 }

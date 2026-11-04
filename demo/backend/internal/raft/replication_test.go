@@ -216,6 +216,15 @@ func TestCapacityDoesNotStopFollowerCatchup(t *testing.T) {
 	}
 	c.restart(lagger)
 	c.applied(MaxRetainedEntries, 0, 1, 2)
+	if err := c.nodes[leader].Snapshot(MaxRetainedEntries/2, []byte("capacity snapshot")); err != nil {
+		t.Fatal(err)
+	}
+	index, _, err := c.nodes[leader].Start(context.Background(), "after compaction")
+	if err != nil {
+		t.Fatalf("snapshot did not release proposal capacity: %v", err)
+	}
+	c.applied(index, 0, 1, 2)
+
 }
 
 func TestStopUnblocksApplyAndApplicationNeedsAck(t *testing.T) {
