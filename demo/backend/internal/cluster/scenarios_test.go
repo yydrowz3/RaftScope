@@ -275,3 +275,141 @@ func TestFaultScenarioCancellationRestoresControls(t *testing.T) {
 		})
 	}
 }
+
+type capturingExecutor struct {
+	inner    *admission.Executor
+	contexts chan context.Context
+}
+
+func (e capturingExecutor) Execute(ctx context.Context, cmd kv.Command) cluster.Outcome {
+	select {
+	case e.contexts <- ctx:
+	default:
+	}
+	return e.inner.Execute(ctx, cmd)
+}
+func (e capturingExecutor) Diagnose(ctx context.Context, id core.NodeID, cmd kv.Command) cluster.Outcome {
+	return e.inner.Diagnose(ctx, id, cmd)
+}
+func faultVisible(c *cluster.Cluster, id api.ScenarioID) bool {
+	s := c.State()
+	if id == api.NetworkPartition {
+		return !s.Network.Links[0][1] || !s.Network.Links[0][2] || !s.Network.Links[1][2]
+	}
+	for _, n := range s.Nodes {
+		if !n.Running {
+			return true
+		}
+	}
+	return false
+}
+func assertRestored(t *testing.T, c *cluster.Cluster) {
+	t.Helper()
+	s := c.State()
+	for _, n := range s.Nodes {
+		if !n.Running {
+			t.Fatal("stopped node remained", n)
+		}
+	}
+	for _, row := range s.Network.Links {
+		for _, link := range row {
+			if !link {
+				t.Fatal("partition remained")
+			}
+		}
+	}
+	if err := c.SetLinks(s.Network.Links); err != nil {
+		t.Fatal("manual controls blocked", err)
+	}
+}
+func TestResetDuringEveryFaultRejectsOldRunner(t *testing.T) {
+	for _, id := range []api.ScenarioID{api.LeaderFailover, api.NetworkPartition, api.SnapshotCatchup} {
+		t.Run(string(id), func(t *testing.T) {
+			c, e := scenarioCluster(t, cluster.Config{Seed: 2026110408})
+			captured := capturingExecutor{e, make(chan context.Context, 1)}
+			if _, err := c.StartScenario(id, captured); err != nil {
+				t.Fatal(err)
+			}
+			await(t, 4*time.Second, func() bool { return faultVisible(c, id) })
+			// Ensure at least one request context has been captured, including the snapshot writer.
+			var old context.Context
+			select {
+			case old = <-captured.contexts:
+			case <-time.After(3 * time.Second):
+				t.Fatal("no captured request")
+			}
+			before := c.State().ClusterID
+			next, err := c.Reset()
+			if err != nil || next == before {
+				t.Fatal(next, err)
+			}
+			out := e.Execute(old, kv.Command{Operation: kv.Put, Key: "old-run", Value: "must not publish", Version: 0})
+			if out.Result.Code != kv.Code("TIMEOUT") {
+				t.Fatal(out)
+			}
+			assertRestored(t, c)
+			if c.Scenario().Status != api.ScenarioIdle || c.Stats().ScenarioTasks != 0 {
+				t.Fatal("old runner remains")
+			}
+			state, events := c.Observation()
+			_ = events
+			if len(state.ScenarioEvents) != 0 || len(state.RecentOperations) != 0 {
+				t.Fatal("old run polluted new history")
+			}
+			for _, n := range state.Nodes {
+				if len(n.KV) != 0 {
+					t.Fatal("old run polluted new state")
+				}
+			}
+		})
+	}
+}
+func TestTimeoutDuringFaultsRestoresManualOperations(t *testing.T) {
+	for _, id := range []api.ScenarioID{api.LeaderFailover, api.NetworkPartition, api.SnapshotCatchup} {
+		t.Run(string(id), func(t *testing.T) {
+			c, e := scenarioCluster(t, cluster.Config{Seed: 2026110409, StepTimeout: 900 * time.Millisecond})
+			var executor cluster.ScenarioExecutor = e
+			if id == api.LeaderFailover {
+				executor = &blockSecondWrite{inner: e}
+			}
+			if _, err := c.StartScenario(id, executor); err != nil {
+				t.Fatal(err)
+			}
+			await(t, 3*time.Second, func() bool { return faultVisible(c, id) })
+			await(t, 5*time.Second, func() bool { return terminal(c.Scenario()) })
+			state := c.Scenario()
+			if state.Status != api.ScenarioFailed || state.Reason == nil || !strings.Contains(*state.Reason, "步骤超时") {
+				t.Fatal(state)
+			}
+			assertRestored(t, c)
+			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			defer cancel()
+			await(t, 3*time.Second, func() bool {
+				out := e.Execute(ctx, kv.Command{Operation: kv.Get, Key: "after-timeout"})
+				if out.Result.Code == kv.NoKey {
+					return true
+				}
+				if out.Result.Code != admission.RateLimited {
+					t.Fatal("formal reads did not recover", out)
+				}
+				return false
+			})
+		})
+	}
+}
+
+type blockSecondWrite struct {
+	inner  *admission.Executor
+	writes int
+}
+
+func (e *blockSecondWrite) Execute(ctx context.Context, cmd kv.Command) cluster.Outcome {
+	if cmd.Operation == kv.Put {
+		e.writes++
+		if e.writes == 2 {
+			<-ctx.Done()
+			return cluster.Outcome{Result: kv.Result{Code: "TIMEOUT"}}
+		}
+	}
+	return e.inner.Execute(ctx, cmd)
+}

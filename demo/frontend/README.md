@@ -1,6 +1,6 @@
 # KVServer Web 前端
 
-Lab 3/4 Raft 与 KV 可视化演示控制台的前端工程。已完成中文深色控制台、管理员会话、SSE 集群状态、拓扑控制、版本 KV、复制日志与事件时间线。所有生产数据来自真实 Go 后端；预设演示流程在子计划 06 接入。
+Lab 3/4 Raft 与 KV 可视化演示控制台的前端工程。已完成中文深色控制台、管理员会话、SSE 集群状态、拓扑控制、版本 KV、复制日志与事件时间线。所有生产数据来自真实 Go 后端；四个预设演示已接入启动、进度、取消和失败恢复。
 
 完整实施范围见 [实施计划](../docs/implementation-plan.md)。依赖版本以 [package.json](./package.json) 和 `pnpm-lock.yaml` 为准。
 
@@ -42,7 +42,7 @@ pnpm dev
 ADMIN_PASSWORD=本地测试密码 ALLOW_INSECURE_HTTP=true PUBLIC_ORIGIN=http://localhost:5173 go run ./cmd/demo
 ```
 
-浏览器统一访问 Vite 地址并使用相对 `/api` URL，fetch 沿用同源 Cookie，EventSource 使用 `/api/events`。Origin 的主机与端口须与实际 Vite 地址一致（若端口变化同步配置）。密码只用于本地进程环境，不写入前端变量或持久化。健康检查直接访问后端 `/healthz`。控制台已实现；预设演示流程将在子计划 06 接入。
+浏览器统一访问 Vite 地址并使用相对 `/api` URL，fetch 沿用同源 Cookie，EventSource 使用 `/api/events`。Origin 的主机与端口须与实际 Vite 地址一致（若端口变化同步配置）。密码只用于本地进程环境，不写入前端变量或持久化。健康检查直接访问后端 `/healthz`。控制台与四个预设演示均已接入。
 
 只维护 `pnpm-lock.yaml`，不要混用 npm 或 Yarn 生成其他锁文件。新增依赖使用 `pnpm add`，开发依赖使用 `pnpm add -D`，并提交更新后的 manifest 和锁文件。
 
@@ -91,7 +91,7 @@ src/
 ├── api/                     # fetch、SSE 与共享错误
 ├── app/                     # Provider、侧栏与顶部会话
 ├── stores/                  # 有界 SSE 状态
-├── features/                # auth、cluster、kv、logs、timeline
+├── features/                # auth、cluster、kv、logs、timeline、scenarios
 ├── test/                    # 仅测试使用的 mock 与 fixture
 ├── components/ui/           # shadcn / Base UI 基础组件
 └── lib/utils.ts             # 导出 cn 工具
@@ -128,7 +128,7 @@ src/
 - 正式 Get/Put 需要管理员并经过共识。版本始终保持字符串，长度按 UTF-8 字节校验。读取结果仅通过显式按钮填入版本，状态更新不覆盖草稿。WRITE_UNKNOWN 提供对原请求键重新读取的入口，不自动重写；浏览器丢失 Put 响应也保守报告结果未知。
 - 所有人可查看最近 20 条操作及带有“可能滞后”说明的调试副本。日志按全局索引对齐，以 commitIndex/lastApplied 区分阶段；每节点展示最多 100 条，快照只显示边界和覆盖范围。
 - 时间线按节点/类型筛选，节点 0 与集群事件分别处理；最多 500 条。暂停只暂停自动滚动，不暂停 SSE 或缓存裁剪。表格窄屏可键盘/触屏滚动。
-- 已用真实 Chromium 经 Vite 代理验证登录、节点停止与恢复、KV 新建/读取/版本更新/冲突及访客同步；完整 E2E 测试套件、生产静态路由回退和容器验收属于 07，当前未声称完成。预设演示执行与 UI 属于 06。
+- 已用真实 Chromium 经 Vite 代理验证登录、节点停止与恢复、KV 新建/读取/版本更新/冲突及访客同步；完整 E2E 测试套件、生产静态路由回退和容器验收属于 07，当前未声称完成。四个演示已通过真实页面联调，演示执行与 UI 已完成。
 
 当前 Node 20.19.2 可完成构建与测试，但 Vitest 5 的默认失败报告器可能因 `Map.groupBy` 不可用而遮挡原始错误。遇到该实际兼容问题时可先使用 JSON 报告诊断：
 
@@ -137,3 +137,14 @@ pnpm test:browser --run --browser.headless --reporter=json --outputFile=/tmp/raf
 ```
 
 未自动升级 Node 或安装浏览器；如失败报告器持续阻塞常规诊断，再更新工具链并同步版本记录。
+
+
+## 演示操作顺序
+
+1. 启动 Go 后端与 Vite，匿名页面可直接观看；管理员登录后选择“预设演示”入口。
+2. 每次运行创建新集群，清空当前 KV、日志和事件，所有访客共享同一次运行。可依次选择选举复制、Leader 故障切换、网络分区和快照追赶。
+3. 观察步骤、进度、拓扑、提交/应用索引、日志与时间线。快照流程使用 1 KiB 值分批制造日志，并共用每秒 5 次限流；快照安装必须发生在真实节点上。
+4. 运行或清理期间不能手动 Get/Put、启停节点或切换链路；可“取消并恢复”，或通过确认弹窗重置。清理恢复网络和被停止节点，保留已提交数据，然后释放控制权。
+5. 管理员注销不会终止演示，访客继续观察；取消/重置仍需要管理员。平台进程退出会取消任务并清空内存数据。
+
+这里的三个节点是一个 Go 进程内的独立 Raft/RSM 实例。双向断链由内存 RPC 矩阵模拟，节点停止不是杀掉独立操作系统进程；这些边界也显示在 About 页面。

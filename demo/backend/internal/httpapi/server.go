@@ -142,6 +142,11 @@ func (s *Server) BeginShutdown() {
 		s.closing = true
 		s.cancel()
 		s.mu.Unlock()
+		if runner, ok := s.cluster.(scenarioController); ok {
+			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			_, _ = runner.CancelScenario(ctx)
+			cancel()
+		}
 		if s.KV != nil {
 			s.KV.Close()
 		}

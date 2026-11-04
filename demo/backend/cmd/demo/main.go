@@ -65,7 +65,8 @@ func run(logger *slog.Logger) error {
 		}
 		handler.Close()
 		connections, _ := observer.Counts()
-		logger.Info("shutdown complete", "requests", handler.ActiveRequests(), "subscriptions", connections, "clusterRequests", business.Stats().ActiveRequests)
+		stats := business.Stats()
+		logger.Info("shutdown complete", "requests", handler.ActiveRequests(), "subscriptions", connections, "clusterRequests", stats.ActiveRequests, "scenarioTasks", stats.ScenarioTasks)
 		err = <-done
 	}
 	if errors.Is(err, http.ErrServerClosed) {

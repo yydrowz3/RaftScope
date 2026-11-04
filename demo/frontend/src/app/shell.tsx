@@ -44,6 +44,10 @@ export function Shell() {
         </nav>
         <div className="sidebar-label">观察面板</div>
         <nav aria-label="面板导航">
+          <a href="/#scenarios" className="nav-link">
+            <GitBranch />
+            预设演示
+          </a>
           <a href="/#cluster" className="nav-link">
             <Radio />
             集群拓扑

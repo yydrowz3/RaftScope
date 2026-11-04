@@ -61,3 +61,34 @@ func TestScenarioHTTPAuthorizationAndOwnership(t *testing.T) {
 		t.Fatal(w.Body)
 	}
 }
+
+func TestLogoutKeepsScenarioRunningAndShutdownCancelsIt(t *testing.T) {
+	s, cookie, c := apiFixture(t, cluster.Config{Seed: 2026110410})
+	held := heldScenario{make(chan struct{}, 1)}
+	if _, err := c.StartScenario(api.ElectionReplication, held); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-held.entered:
+	case <-time.After(3 * time.Second):
+		t.Fatal("run did not reach write")
+	}
+	if w := request(s, "POST", "/api/auth/logout", "", cookie, "http://demo.test"); w.Code != 200 {
+		t.Fatal(w.Body)
+	}
+	if c.Scenario().Status != api.ScenarioRunning {
+		t.Fatal("logout cancelled scenario")
+	}
+	s.observer.Refresh()
+	w := request(s, "GET", "/api/state", "", nil, "")
+	var state api.ClusterState
+	json.Unmarshal(w.Body.Bytes(), &state)
+	if w.Code != 200 || state.Scenario.Status != api.ScenarioRunning {
+		t.Fatal(w.Body)
+	}
+	expectCode(t, request(s, "DELETE", "/api/scenarios/current", "", cookie, "http://demo.test"), 401, api.Unauthorized)
+	s.Close()
+	if c.Scenario().Status != api.ScenarioCancelled || c.Stats().ScenarioTasks != 0 {
+		t.Fatal("shutdown left runner alive")
+	}
+}

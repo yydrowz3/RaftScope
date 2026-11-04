@@ -148,7 +148,7 @@ go mod verify
 
 ## HTTP、SSE 与共享操作额度
 
-运行 `go run ./cmd/demo` 后，访客可使用 `/api/state`、`/api/events` 与 `/api/auth/session`。管理员登录后可操作 KV、节点、网络与重置；演示执行在 06 实现。所有请求体上限 8 KiB。`internal/admission.Executor` 为 HTTP 和后续演示共用的入口，通过 `httpapi.Options.KV` 注入，或复用构造后 `Server.KV`；每秒 5 次、突发 10 次、最多 16 在途。不得为演示另外创建额度或直接调用 Cluster.Execute 绕过准入。
+运行 `go run ./cmd/demo` 后，访客可使用 `/api/state`、`/api/events` 与 `/api/auth/session`。管理员登录后可操作 KV、节点、网络与重置；四个预设演示已实现，启动和取消均需管理员。所有请求体上限 8 KiB。`internal/admission.Executor` 为 HTTP 和演示共用的入口，通过 `httpapi.Options.KV` 注入，或复用构造后 `Server.KV`；每秒 5 次、突发 10 次、最多 16 在途。不得为演示另外创建额度或直接调用 Cluster.Execute 绕过准入。
 
 状态每 200ms 采集；SSE 首帧包含完整 state，历史最多 500 条、连接最多 20 个、每连接队列 8 批次，慢写期限 2 秒，15 秒心跳。reset 会清空旧事件并结束旧订阅，客户端重连获取新代完整状态。正式 Get/Put 走 Raft，展示接口读取不追加日志。
 
@@ -171,3 +171,6 @@ go mod verify
 分区演示通过同一 Executor 的 Diagnose 对隔离 Leader 作一次最长 1 秒的定向提交；必须观察追加但未提交与 WRITE_UNKNOWN，再通过正常客户端验证多数派继续服务。恢复只要求提交与 KV 收敛，允许未提交冲突日志被覆盖。
 
 快照演示按每批最多 24 次、最多 8 批制造真实日志，值不超过 1 KiB；每次提交都使用共享限流。实际出现越过落后节点位置的自动快照后立即停止追加，恢复节点并检查 RSM 的 SnapshotsInstalled 计数、应用边界和副本，再进行新写入与正式 Get。不是仅依赖事件名称宣称快照成功。
+
+
+管理员可依次 POST `/api/scenarios`，body 使用固定的演示 id；DELETE `/api/scenarios/current` 等待取消清理完成。GET `/api/state` 与 SSE 展示 runId、真实步骤/进度/失败原因。注销只撤销会话，不取消运行器；进程退出在关闭 Gate/observer 前取消并等待运行器。reset 先清理旧运行，再发布新 clusterId，旧能力 context 不可控制新代或写入其历史。

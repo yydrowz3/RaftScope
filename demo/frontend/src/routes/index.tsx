@@ -1,3 +1,4 @@
+import { ScenarioPanel } from "@/features/scenarios/scenario-panel";
 import { KVPanel } from "@/features/kv/kv-panel";
 import { useCluster } from "@/stores/cluster";
 import { ClusterPanel } from "@/features/cluster/cluster-panel";
@@ -27,6 +28,7 @@ function Console() {
       </div>
       <ResetNotice />
       <ClusterSummary />
+      <ScenarioPanel />
       <div className="console-grid">
         <ClusterPanel key={generation} />
         <KVPanel key={`kv-${generation}`} />

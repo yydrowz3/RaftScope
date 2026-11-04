@@ -1,6 +1,6 @@
 # 演示后端架构
 
-本文记录 04 完成后的实际后端实现。外部数据格式见 [API 契约](./api.md)，包入口与验证命令见 [后端 README](../backend/README.md)。启动入口已提供管理员会话、HTTP 业务接口和 SSE；前端交互与预设演示在后续计划接入。
+本文记录 06 完成后的实际演示实现。外部数据格式见 [API 契约](./api.md)，包入口与验证命令见 [后端 README](../backend/README.md)。启动入口已提供管理员会话、HTTP 业务接口和 SSE；前端控制台与四个预设演示已接入。
 
 ## 依赖与数据流
 
@@ -73,7 +73,7 @@ WRITE_UNKNOWN 操作完整保留，模型允许其未执行或执行一次。记
 
 `ADMIN_PASSWORD` 仅从运行时读取。认证管理器保存固定长度 SHA-256 摘要，以常量时间比较密码；随机会话令牌仅以摘要存入内存，绝对过期为 8 小时。会话查询公开；正式 Get、Put、节点、网络、重置和预留演示路由均由服务端鉴权。变更接口必须匹配 Origin；默认 Cookie 为 Secure、HttpOnly、SameSite=Strict，本地 HTTP 需显式启用 `ALLOW_INSECURE_HTTP=true`。TLS 代理使用明确的 `PUBLIC_ORIGIN`，X-Forwarded-For 仅沿配置的信任代理链解析。
 
-HTTP → `admission.Executor` → Cluster → Client → RSM/Raft → KV。Executor 使用共用 Gate 执行每秒 5 次、突发 10 次与 16 个在途操作限制；后续演示执行器应复用 `httpapi.Options.KV` / `Server.KV` 的同一实例。取消和结束通过幂等 release 归还额度；准入拒绝不会提交日志或进入已执行业务历史。容量检查仍由每个 KV 状态机应用点执行，不能用 HTTP 校验替代副本校验。
+HTTP → `admission.Executor` → Cluster → Client → RSM/Raft → KV。Executor 使用共用 Gate 执行每秒 5 次、突发 10 次与 16 个在途操作限制；演示执行器复用 `httpapi.Options.KV` / `Server.KV` 的同一实例。取消和结束通过幂等 release 归还额度；准入拒绝不会提交日志或进入已执行业务历史。容量检查仍由每个 KV 状态机应用点执行，不能用 HTTP 校验替代副本校验。
 
 所有请求体在路由前限制为 8 KiB，JSON 拒绝未知字段、尾随内容和非法 UTF-8。除 SSE 长连接外，请求的 context 最长 5 秒，贯穿排队、客户端与 RSM；单次节点尝试最长 1 秒。版本使用规范 uint64 十进制字符串；矩阵在解码后校验恰好 3×3、布尔类型、对称与 true 对角线。Put 不确定结果保留 WRITE_UNKNOWN，错误消息为中文。
 
@@ -103,3 +103,18 @@ SSE 首先发送 state 和保留历史，随后接收每 200ms 的状态/事件�
 SIGTERM 先关闭 HTTP 业务准入并取消全部请求 context，关闭共用 KV Gate 和 Hub，结束 SSE 与采集任务，再关闭集群以等待算法/RSM/RPC 退出；HTTP Shutdown 使用整体 10 秒截止时间，超期强制关闭连接。成功退出记录请求、订阅与集群请求计数为零。观测连接不依赖永久写超时；取消时最多等待正在进行的单次流写入。健康检查在分区/无多数派时仍成功。
 
 节点模拟重启保留内存 Storage；集群 reset 清空业务数据、事件与最近操作，保留当前进程管理员会话。平台进程重启还会清除会话、限流器和全部存储。当前不提供磁盘持久化或在线部署保证。
+
+
+## 演示运行、互斥与代际清理
+
+Cluster 最多持有一个 scenarioRun。启动在 lifecycle → control 的顺序下原子占用控制权、取消旧代请求并建立新集群，runId 独立于 clusterId；异步执行不继承启动 HTTP 请求的短期限。完整状态复制进 SSE，步骤与结束提示最多排队 128 条，再进入 observer 的 500 条历史。
+
+普通 KV 在共享 Executor 的准入前和 Cluster.Execute 的实际登记点检查所有权；节点和网络控制在 control 锁内检查。运行器通过私有 context 能力使用同一个 Executor；能力绑定运行指针和 generation，旧 context 在 reset 后拒绝执行。内部控制只访问捕获的一代实例，不持有控制锁跨越步骤等待。无权手动操作返回 SCENARIO_BUSY。
+
+每步最长 10 秒，按实际条件轮询，取消立即打断等待。选举和故障切换等待应用后的值/版本。分区诊断通过同一 Gate 向隔离 Leader 仅提交一次，验证日志追加但 commit 未推进与 WRITE_UNKNOWN；多数派写入用正常客户端，恢复后正式 Get 与三副本值、版本、commitIndex/lastApplied 收敛。允许未提交冲突日志被覆盖。
+
+快照最多 8 批、每批 24 次、值 1 KiB，共享 5/s 额度；观察到实际压缩越过落后节点日志位置后提前结束写入。恢复节点时检查 RSM.SnapshotsInstalled > 0、边界与 KV 应用，再执行快照后写入、正式读取和三副本比较。流程不靠动画、固定睡眠或名为快照成功的事件证明完成。
+
+取消、步骤超时和内部错误都先恢复全连通与运行器停止的节点，保留已提交数据；清理结束才释放控制权。lifecycle 串行化 start/cancel/reset/close，reset/close 等待旧运行器退出后才能更换或退役 generation。取消不会重置共享速率桶，随后手动 KV 仍可能暂时限流。注销只影响管理员会话。服务器关闭先拒绝 HTTP 准入、取消并等待运行器，再关闭 KV Gate、SSE/observer 与集群；不保留进程内数据。
+
+前端演示命令由 Query mutation 管理，响应只用于确认 HTTP 请求，运行状态始终来自 Zustand 中的 SSE 快照。访客看到四个禁用入口和相同进度；运行/清理时禁用手动控制，保留取消和确认重置。About 与 README 说明单进程、内存 RPC 模拟网络及数据清空边界。
