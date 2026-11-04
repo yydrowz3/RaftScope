@@ -11,7 +11,7 @@
 - `internal/codec` 使用标准库 gob，供持久化和 RPC 共用。`Encode/Decode` 返回错误，`Clone` 建立不共享可变引用的编码边界。
 - 放入接口字段（如 `core.LogEntry.Command`）的具体命令类型，必须由所属包在 `init()` 中调用 `codec.RegisterCommand(Command{})`。注册在进程初始化完成，不能放入节点构造或重启路径；命令字段必须导出且可序列化。未注册的接口载荷编码失败。
 
-当前没有 Raft、RSM 或 KV 的业务实现。验证存储和编码：
+RSM 与 KV 尚未实现。验证存储和编码：
 
 ```bash
 go test -race ./internal/storage/... ./internal/codec/...
@@ -49,4 +49,18 @@ RPC 失败返回 `*transport.CallError`，`errors.Is` 仍能匹配 context 的�
 go test -race ./internal/storage/... ./internal/transport/...
 go test -race ./...
 go vet ./...
+```
+
+## Raft
+
+算法提取自本仓库 `src/raft1/raft.go` 与 `src/raft1/helper.go`（MIT 6.5840 实验），源码保持不变；演示包不导入课程 RPC、持久化器或测试代理。
+
+`raft.New(Config)` 只恢复状态，返回错误表示数据损坏或配置不合法；调用方先恢复 `InitialSnapshot()` 的状态机数据，再向 transport 注册 Raft，最后使用注册得到的 Peer 与 InstanceID 调用 `Run`。初始快照是启动前一次成对读取的固定副本，不会被后续 term 持久化覆盖。
+
+生产心跳 150ms，选举超时随机 400–700ms；测试可传入专用 `rand.Rand`，交给 Raft 独占。每个远端分别由固定的投票与心跳工作循环服务，内部 RPC 最长 300ms，Stop 取消并等待所有任务；应用通道属于上层，Raft 不关闭它。
+
+`State()` 只复制本地状态与最近 100 条日志摘要；`Events()` 是容量 128 的非阻塞提示队列，未消费时记录丢弃计数，观测层可重新读取完整状态。没有锁内外部回调。目前完成选举、持久化与心跳；日志复制、提交应用和快照安装由 02.2/02.3 接入。
+
+```bash
+go test -race ./internal/raft/...
 ```
