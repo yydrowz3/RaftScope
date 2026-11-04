@@ -95,3 +95,13 @@ go vet ./...
 ```bash
 go test -race ./internal/kv/...
 ```
+
+## RSM 请求与应用
+
+RSM 从课程 `src/kvraft1/rsm` 提取，使用实例标识和单调序号包装命令；在 Start 前按身份登记等待者，Start 返回后校验索引、任期和身份，无需缓存已完成请求。最多 16 个待决等待者，每个通知通道容量 1，完成/取消/换任期/索引被替换时立即清理。
+
+reader 按序应用并确认索引，内部空操作不调用 KV。未知命令和日志索引缺口使 RSM 明确失败，不跳过索引；类型断言路径全程遵守锁所有权。SubmitError.Accepted 记录是否已被 Raft 接受，供客户端保留写入不确定性。Stop 取消并等待 reader、任期监测和进行中的 Submit；不关闭 Raft 拥有的应用发送路径。状态机快照接入由 03.4 完成。
+
+```bash
+go test -race -timeout=40s ./internal/rsm/... ./internal/kv/...
+```
