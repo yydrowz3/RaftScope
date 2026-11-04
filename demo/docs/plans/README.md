@@ -117,7 +117,7 @@ Validation:
 
 ### 07 测试与部署
 
-- [ ] 07.1 完整前后端测试
+- [x] 07.1 完整前后端测试
 - [ ] 07.2 容器与本地命令
 - [ ] 07.3 CI 与 Render Blueprint
 - [ ] 07.4 交付文档与本地验收
@@ -155,3 +155,4 @@ Validation:
 | 06.1 | `go test -race -timeout=90s ./internal/cluster/... ./internal/httpapi/... ./internal/observe/... ./internal/admission/...`、相关包 `go vet`；暂存审查 | 通过；真实选举/复制与故障切换、运行/集群 ID 隔离、后端控制互斥、共享额度不绕过、步骤超时、取消/reset 与任务归零、SSE 步骤/结束事件；分区与快照流程在 06.2 接入 |
 | 06.2 | `go test -race -timeout=180s ./internal/cluster/... -run TestFaultScenario -v`（分区/快照各重复 3 次）、相关 Cluster/HTTP/admission race 测试与 `go vet`；暂存审查 | 通过；少数派明确目标诊断追加但不提交、正常客户端多数派写入/恢复收敛；1 KiB 值按每批至多 24 次、最多 8 批且共享 5/s 准入，提前观察真实自动快照后停止；落后节点实际 SnapshotsInstalled > 0、后续写读和三副本索引一致；两种故障阶段取消均恢复控制 |
 | 06.3 | 后端 `go test -race -timeout=180s ./...`、`go vet ./...`、`go mod verify`、`go build`；前端 `pnpm build`、`pnpm test:browser --run --browser.headless`（34 测试）及修改文件 Oxlint/Oxfmt；真实 Chromium/Go 四流程、访客同步、取消与确认重置、390px/减少动画、运行中 SIGTERM；文档与暂存审查 | 全部通过；故障阶段超时/reset 恢复手动操作、旧 context 拒绝新代、注销不终止及退出取消；取消不清空共享速率预算，测试等待额度恢复后核对读取；运行中 SIGTERM 小于 1 秒，场景/请求/订阅均归零；07 与上线未执行 |
+| 07.1 | 后端 `go test -race -timeout=180s ./...`、`go vet ./...`、`go mod verify`；前端 frozen install、`pnpm build`、Vitest Chromium（33 测试）、`pnpm test:e2e --repeat-each=2`（4/4 通过）；修改文件 Oxlint/Oxfmt、暂存检查 | 通过；真实 Go/Vite 双 browser context 验证管理员/匿名权限、KV/冲突/Get、节点停启、四流程/取消、断线与跨集群重连/注销；20 条真实 SSE 全部接收操作、第 21 条 429、关闭归零；补充 retry:1000 提示并允许浏览器退避；无工具升级/浏览器重装、凭据/trace 未入库；Docker 尚不可用，07.2 尚未验收 |

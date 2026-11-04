@@ -162,3 +162,5 @@ data: {"clusterId":"cluster-example","sequence":1,"time":"2026-11-04T00:00:00Z",
 - 最多 20 条 SSE 连接；超额在响应头开始前返回 `429 + RATE_LIMITED`。慢客户端队列（8 个批次）满时断开，不阻塞共识，浏览器重连重新获取完整状态。重置时丢弃尚未发送的旧批次，发送 reset 后结束旧订阅，自动重连可获取新集群历史。每次流写入最多 2 秒。
 - state/reset 没有事件序号。收到任一新 clusterId 都清空旧数据；断开时保留最后快照并标记过期。
 - Cookie 与 HTTP 同源；SSE 集群状态只进入 Zustand，会话及 HTTP 操作状态由 Query 管理。
+
+SSE 的 state/reset 帧附带 `retry: 1000` 重连间隔提示；浏览器仍可因离线等原因退避。集群重置会发送完整 reset 帧并关闭旧订阅，自动重连后取得最新完整状态。

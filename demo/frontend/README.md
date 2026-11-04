@@ -20,7 +20,7 @@ Lab 3/4 Raft 与 KV 可视化演示控制台的前端工程。已完成中文深
 | 静态检查与格式 | Oxlint、Oxfmt | 已配置脚本 |
 | 浏览器测试 | Vitest 5、Playwright provider、vitest-browser-react、Chromium | 已统一 Chromium Browser Mode，包含会话、SSE、拓扑、KV、日志和时间线行为测试 |
 
-`@vitest/browser-playwright` 为 Vitest 提供浏览器执行环境；独立的 `@playwright/test` 尚未安装，完整前后端 E2E 测试将在对应阶段补充。
+`@vitest/browser-playwright` 提供组件测试环境；独立的 `@playwright/test` 固定为已安装浏览器匹配的 `1.64.1`，负责真实 Go 后端与 Vite 代理的 E2E。
 
 ## 环境与启动
 
@@ -60,6 +60,7 @@ ADMIN_PASSWORD=本地测试密码 ALLOW_INSECURE_HTTP=true PUBLIC_ORIGIN=http://
 | `pnpm format:check` | 只检查格式 |
 | `pnpm test` | 启动 Vitest 测试，交互模式下通常保持监听 |
 | `pnpm test --run --browser.headless` | 单次运行无头 Chromium 浏览器测试 |
+| `pnpm test:e2e` | 自动启动独立后端和 Vite，运行真实双会话 E2E，结束时清理进程 |
 | `pnpm test:browser` | 使用复用 Vite 配置的浏览器测试入口，支持相同的单次无头参数 |
 
 当前环境已安装 Playwright 和 Chromium，直接使用现有安装执行测试，无需重复安装。以下命令仅用于新环境或浏览器缺失时：
@@ -75,7 +76,7 @@ pnpm exec playwright install --with-deps chromium
 pnpm test --run --browser.headless
 ```
 
-`pnpm test` 与 `pnpm test:browser` 复用同一份 Vite 插件、`@/` 别名和显式 Chromium 实例。测试覆盖路由与 Query Provider、会话/权限、SSE 生命周期、KV 语义、集群控制、快照与日志、事件筛选/裁剪/暂停以及窄屏布局；运行 `pnpm test:browser --run --browser.headless` 可单次验收。组件测试使用现有 Vitest Browser Mode 与 vitest-browser-react；独立 E2E 测试需要后续添加 `@playwright/test` 和相应配置。
+`pnpm test` 与 `pnpm test:browser` 复用同一份 Vite 插件、`@/` 别名和显式 Chromium 实例。测试覆盖路由与 Query Provider、会话/权限、SSE 生命周期、KV 语义、集群控制、快照与日志、事件筛选/裁剪/暂停以及窄屏布局；运行 `pnpm test:browser --run --browser.headless` 可单次验收。组件测试使用现有 Vitest Browser Mode 与 vitest-browser-react；组件测试仅匹配 `src/**/*.test.{ts,tsx}`；独立 E2E 仅匹配 `e2e/**/*.spec.ts`，并参与 `pnpm build` 类型检查。
 
 ## 目录与约定
 
@@ -128,7 +129,7 @@ src/
 - 正式 Get/Put 需要管理员并经过共识。版本始终保持字符串，长度按 UTF-8 字节校验。读取结果仅通过显式按钮填入版本，状态更新不覆盖草稿。WRITE_UNKNOWN 提供对原请求键重新读取的入口，不自动重写；浏览器丢失 Put 响应也保守报告结果未知。
 - 所有人可查看最近 20 条操作及带有“可能滞后”说明的调试副本。日志按全局索引对齐，以 commitIndex/lastApplied 区分阶段；每节点展示最多 100 条，快照只显示边界和覆盖范围。
 - 时间线按节点/类型筛选，节点 0 与集群事件分别处理；最多 500 条。暂停只暂停自动滚动，不暂停 SSE 或缓存裁剪。表格窄屏可键盘/触屏滚动。
-- 已用真实 Chromium 经 Vite 代理验证登录、节点停止与恢复、KV 新建/读取/版本更新/冲突及访客同步；完整 E2E 测试套件、生产静态路由回退和容器验收属于 07，当前未声称完成。四个演示已通过真实页面联调，演示执行与 UI 已完成。
+- 已用真实 Chromium 经 Vite 代理验证登录、节点停止与恢复、KV 新建/读取/版本更新/冲突及访客同步；完整 E2E 已覆盖这些流程，生产静态路由回退和容器验收仍属于 07.2。四个演示已通过真实页面联调，演示执行与 UI 已完成。
 
 当前 Node 20.19.2 可完成构建与测试，但 Vitest 5 的默认失败报告器可能因 `Map.groupBy` 不可用而遮挡原始错误。遇到该实际兼容问题时可先使用 JSON 报告诊断：
 
@@ -148,3 +149,11 @@ pnpm test:browser --run --browser.headless --reporter=json --outputFile=/tmp/raf
 5. 管理员注销不会终止演示，访客继续观察；取消/重置仍需要管理员。平台进程退出会取消任务并清空内存数据。
 
 这里的三个节点是一个 Go 进程内的独立 Raft/RSM 实例。双向断链由内存 RPC 矩阵模拟，节点停止不是杀掉独立操作系统进程；这些边界也显示在 About 页面。
+
+## 真实端到端测试
+
+在本目录执行 `pnpm test:e2e`。配置不复用现有服务，独占 `127.0.0.1:18080`（Go 健康检查）和 `127.0.0.1:4173`（Vite），单 worker 串行操作共享集群。不要同时运行另一套 E2E。`DEMO_API_TARGET` 仅用于 Vite 服务端代理，默认后端仍为 8080，不会注入前端产物。
+
+每次运行随机生成临时测试密码，只传给测试 worker 与测试后端。测试通过真实登录表单获得 Cookie，不保存 storageState；trace、截图和视频均关闭，避免凭据写入报告。`test-results/` 和浏览器报告已忽略。后端与 Vite 都由 Playwright 管理，收到 SIGTERM 后退出。
+
+两个独立 browser context 覆盖管理员/访客共享结果、匿名管理接口拒绝、KV 创建/Get/版本冲突、节点停止/恢复、SSE 真实断线重连、跨 clusterId 清理、注销、四个演示的实际完成以及故障阶段取消。Chromium 离线开关不保证关闭既有 SSE socket，测试通过集群重置关闭旧流，再在离线期间阻断重连。等待均观察 UI 或真实后端状态并设截止时间。

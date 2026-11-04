@@ -63,7 +63,7 @@ func New(source Source) *Hub {
 }
 func frame(name api.SSEName, value any) []byte {
 	data, _ := json.Marshal(value)
-	return []byte(fmt.Sprintf("event: %s\ndata: %s\n\n", name, data))
+	return []byte(fmt.Sprintf("event: %s\ndata: %s\nretry: 1000\n\n", name, data))
 }
 func eventFrame(e api.Event) []byte {
 	data, _ := json.Marshal(e)

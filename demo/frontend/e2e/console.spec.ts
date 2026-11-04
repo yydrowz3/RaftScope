@@ -1,0 +1,182 @@
+import { test, expect, type Page } from "@playwright/test";
+import type { ClusterState } from "../src/types/api.ts";
+
+async function live(page: Page) {
+  await expect(page.getByText("实时连接", { exact: true })).toBeVisible();
+}
+async function clusterId(page: Page) {
+  return page.getByLabel("集群概览").locator("code").innerText();
+}
+async function login(page: Page) {
+  await page.goto("/");
+  await live(page);
+  await page.getByRole("button", { name: "管理员登录", exact: true }).click();
+  // evaluate avoids including the password in fill() diagnostic call logs.
+  await page.getByLabel("管理员密码").evaluate((element, password) => {
+    const input = element as HTMLInputElement;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+      input,
+      password,
+    );
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  }, process.env.DEMO_E2E_PASSWORD!);
+  await page.getByRole("button", { name: "登录", exact: true }).click();
+  await expect(page.getByRole("button", { name: "注销", exact: true })).toBeVisible();
+}
+async function reset(page: Page) {
+  const old = await clusterId(page);
+  await page.getByRole("button", { name: "重置集群", exact: true }).click();
+  await page.getByRole("button", { name: "确认清空并重置" }).click();
+  await expect.poll(() => clusterId(page)).not.toBe(old);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+}
+async function state(page: Page): Promise<ClusterState> {
+  const response = await page.request.get("/api/state");
+  expect(response.status()).toBe(200);
+  return response.json();
+}
+
+test("admin KV and node controls stream to an isolated anonymous viewer; reconnect and reset", async ({
+  page: admin,
+  browser,
+  baseURL,
+}) => {
+  const viewerContext = await browser.newContext({ baseURL });
+  try {
+    const viewer = await viewerContext.newPage();
+    await viewer.goto("/");
+    await live(viewer);
+    await expect(viewer.getByRole("button", { name: "提交 Put" })).toBeDisabled();
+    for (const [method, path, data] of [
+      ["GET", "/api/kv?key=e2e", undefined],
+      ["PUT", "/api/kv", { key: "e2e", value: "forbidden", version: "0" }],
+      ["POST", "/api/nodes/0/stop", undefined],
+      [
+        "PUT",
+        "/api/network",
+        {
+          links: [
+            [true, true, true],
+            [true, true, true],
+            [true, true, true],
+          ],
+        },
+      ],
+      ["POST", "/api/cluster/reset", undefined],
+      ["POST", "/api/scenarios", { id: "election-replication" }],
+      ["DELETE", "/api/scenarios/current", undefined],
+    ] as const) {
+      const response = await viewer.request.fetch(path, { method, data });
+      expect(response.status()).toBe(401);
+      expect((await response.json()).code).toBe("UNAUTHORIZED");
+    }
+    await login(admin);
+    await reset(admin);
+    await expect.poll(() => clusterId(viewer)).toBe(await clusterId(admin));
+    const kv = admin.getByRole("region", { name: "KV 操作台", exact: true });
+    await kv.getByRole("textbox", { name: "键", exact: true }).fill("e2e-shared");
+    await kv.getByRole("textbox", { name: "值", exact: true }).fill("来自管理员的公开值");
+    await kv.getByRole("button", { name: "提交 Put" }).click();
+    await expect(kv.getByText("Put 已提交并应用")).toBeVisible();
+    const history = viewer.getByRole("region", { name: "最近管理员操作" });
+    await expect(history).toContainText("来自管理员的公开值");
+    await kv.getByRole("button", { name: "提交 Put" }).click();
+    await expect(kv.getByRole("alert")).toContainText("版本冲突");
+    await expect(history).toContainText("版本冲突");
+    await kv.getByRole("button", { name: "Get 一致性读取" }).click();
+    await kv.getByRole("button", { name: "提交 Get" }).click();
+    await expect(kv.getByText("Get 已提交并应用")).toBeVisible();
+    await expect(kv.locator(".kv-result code")).toHaveText("1");
+    await admin.getByRole("button", { name: "停止节点 1", exact: true }).click();
+    await expect(viewer.getByRole("article", { name: "节点 1", exact: true })).toContainText(
+      "已停止",
+    );
+    await admin.getByRole("button", { name: "启动节点 1", exact: true }).click();
+    await expect(viewer.getByRole("article", { name: "节点 1", exact: true })).not.toContainText(
+      "已停止",
+    );
+
+    // Chromium offline mode does not close an already-open SSE socket.
+    // Reset retires that real stream; offline mode blocks its reconnect.
+    await viewerContext.setOffline(true);
+    await reset(admin);
+    await expect(viewer.getByText("连接中断 · 数据已过期", { exact: true })).toBeVisible();
+    const staleId = await clusterId(viewer);
+    await reset(admin);
+    expect(await clusterId(viewer)).toBe(staleId);
+    await expect(admin.getByRole("region", { name: "最近管理员操作" })).toContainText("尚无");
+    await viewerContext.setOffline(false);
+    await live(viewer);
+    await expect.poll(() => clusterId(viewer)).toBe(await clusterId(admin));
+    await expect(history).toContainText("尚无");
+    await expect(history).not.toContainText("e2e-shared");
+    await expect(viewer.getByRole("button", { name: "管理员登录", exact: true })).toBeVisible();
+    await admin.getByRole("button", { name: "注销", exact: true }).click();
+    await expect(admin.getByRole("button", { name: "管理员登录", exact: true })).toBeVisible();
+    expect((await admin.request.get("/api/kv?key=e2e-shared")).status()).toBe(401);
+  } finally {
+    await viewerContext.close();
+  }
+});
+
+test("all four real scenarios converge and an anonymous viewer follows the run", async ({
+  page: admin,
+  browser,
+  baseURL,
+}) => {
+  const viewerContext = await browser.newContext({ baseURL });
+  try {
+    const viewer = await viewerContext.newPage();
+    await viewer.goto("/");
+    await live(viewer);
+    await login(admin);
+    for (const [id, label] of [
+      ["election-replication", "选举与复制"],
+      ["leader-failover", "Leader 故障切换"],
+      ["network-partition", "网络分区"],
+      ["snapshot-catchup", "快照追赶"],
+    ]) {
+      const old = await clusterId(admin);
+      await admin.getByRole("button", { name: `运行${label}`, exact: true }).click();
+      await expect.poll(() => clusterId(admin)).not.toBe(old);
+      await expect.poll(() => clusterId(viewer)).toBe(await clusterId(admin));
+      await expect
+        .poll(
+          async () => {
+            const current = (await state(admin)).scenario;
+            return current.id === id ? current.status : "waiting";
+          },
+          { timeout: 90_000 },
+        )
+        .toBe("completed");
+      for (const page of [admin, viewer]) {
+        const panel = page.getByRole("region", { name: "预设演示", exact: true });
+        await expect(
+          panel.locator(".scenario-status"),
+          `${id} ${page === admin ? "admin" : "viewer"}`,
+        ).toHaveText("已完成", { timeout: 30_000 });
+        await expect(panel.getByLabel("演示进度")).toHaveAttribute("value", "1");
+      }
+      const result = await state(admin);
+      expect(result.nodes.every((n) => n.running && n.lastApplied === n.commitIndex)).toBe(true);
+      expect(result.nodes[1].kv).toEqual(result.nodes[0].kv);
+      expect(result.nodes[2].kv).toEqual(result.nodes[0].kv);
+      if (id === "snapshot-catchup") {
+        expect(result.nodes.some((n) => n.snapshotIndex > 0)).toBe(true);
+        await expect(viewer.getByRole("region", { name: "事件时间线" })).toContainText(
+          "已实际安装快照",
+        );
+      }
+    }
+    // Cancel after a real fault has been applied, then check restored controls.
+    await admin.getByRole("button", { name: "运行快照追赶", exact: true }).click();
+    await expect.poll(async () => (await state(admin)).nodes.some((n) => !n.running)).toBe(true);
+    await expect(viewer.getByRole("button", { name: "取消并恢复", exact: true })).toBeDisabled();
+    await admin.getByRole("button", { name: "取消并恢复", exact: true }).click();
+    await expect.poll(async () => (await state(admin)).scenario.status).toBe("cancelled");
+    await expect(admin.getByRole("button", { name: "停止节点 0", exact: true })).toBeEnabled();
+    expect((await state(admin)).nodes.every((n) => n.running)).toBe(true);
+  } finally {
+    await viewerContext.close();
+  }
+});

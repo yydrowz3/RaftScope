@@ -62,6 +62,9 @@ func TestSSEInitialFlushLimitsAndDisconnect(t *testing.T) {
 		if err != nil || json.Unmarshal([]byte(strings.TrimPrefix(line, "data: ")), &state) != nil || len(state.Nodes) != 3 || state.Scenario.Status != api.ScenarioIdle {
 			t.Fatal(line, err)
 		}
+		if line, err = reader.ReadString('\n'); err != nil || line != "retry: 1000\n" {
+			t.Fatal("missing reconnect interval", line, err)
+		}
 	}
 	resp, err := server.Client().Get(server.URL + "/api/events")
 	if err != nil {

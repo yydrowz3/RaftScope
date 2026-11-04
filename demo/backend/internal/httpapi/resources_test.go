@@ -121,41 +121,103 @@ func TestTwentyStreamsWithOperationAndShutdown(t *testing.T) {
 	s, cookie, c := apiFixture(t, cluster.Config{Seed: 715})
 	server := httptest.NewServer(s)
 	defer server.Close()
-	var responses []*http.Response
-	var readers sync.WaitGroup
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
-	for range 20 {
-		r, _ := http.NewRequestWithContext(ctx, "GET", server.URL+"/api/events", nil)
+	var readers sync.WaitGroup
+	observed := make(chan struct{}, 20)
+	defer readers.Wait()
+	defer cancel()
+	do := func(method, path, body string) *http.Response {
+		t.Helper()
+		r, err := http.NewRequestWithContext(ctx, method, server.URL+path, strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.AddCookie(cookie)
+		r.Header.Set("Origin", server.URL)
 		resp, err := server.Client().Do(r)
 		if err != nil {
 			t.Fatal(err)
 		}
-		responses = append(responses, resp)
+		return resp
+	}
+	for range 20 {
+		resp := do("GET", "/api/events", "")
+		if resp.StatusCode != 200 || resp.Header.Get("Content-Type") != "text/event-stream" {
+			resp.Body.Close()
+			t.Fatalf("stream rejected: %s", resp.Status)
+		}
 		readers.Add(1)
-		go func() { defer readers.Done(); io.Copy(io.Discard, resp.Body); resp.Body.Close() }()
+		go func() {
+			defer readers.Done()
+			defer resp.Body.Close()
+			scanner := bufio.NewScanner(resp.Body)
+			scanner.Buffer(make([]byte, 4096), 1024*1024)
+			seen := false
+			for scanner.Scan() {
+				line := scanner.Text()
+				if seen || !strings.HasPrefix(line, "data: ") {
+					continue
+				}
+				var state api.ClusterState
+				if json.Unmarshal([]byte(strings.TrimPrefix(line, "data: ")), &state) == nil && len(state.Nodes) == 3 && state.Nodes[0].KV["twenty"].Value == "works" {
+					observed <- struct{}{}
+					seen = true
+				}
+			}
+		}()
+	}
+	resp := do("GET", "/api/events", "")
+	resp.Body.Close()
+	if resp.StatusCode != 429 {
+		t.Fatalf("21st connection: %s", resp.Status)
 	}
 	if n, _ := s.observer.Counts(); n != 20 {
 		t.Fatal(n)
 	}
-	if w := request(s, "PUT", "/api/kv", `{"key":"twenty","value":"works","version":"0"}`, cookie, "http://demo.test"); w.Code != 200 {
-		t.Fatal(w.Body)
+	resp = do("PUT", "/api/kv", `{"key":"twenty","value":"works","version":"0"}`)
+	resp.Body.Close()
+	if resp.StatusCode != 200 {
+		t.Fatalf("operation with 20 streams: %s", resp.Status)
+	}
+	for range 20 {
+		select {
+		case <-observed:
+		case <-ctx.Done():
+			t.Fatal("not all 20 real streams received the operation")
+		}
 	}
 	resources := s.Resources()
 	if resources.Sessions != 1 || resources.LoginIPs != 1 || resources.Connections != 20 || resources.Events > 500 || resources.InFlightKV != 0 || resources.RecentOperations != 1 || resources.MaxNodeLogs > 100 || resources.MaxNodeKeys > 100 {
 		t.Fatal(resources)
 	}
-	// Leave a real request waiting for a majority, then cancel it through shutdown.
+	// Leave a real HTTP request waiting for a majority, then cancel through shutdown.
 	for id := 0; id < 3; id++ {
 		c.StopNode(core.NodeID(id))
 	}
-	pending := make(chan struct{})
-	go func() { defer close(pending); request(s, "GET", "/api/kv?key=twenty", "", cookie, "") }()
+	resp = do("GET", "/healthz", "")
+	resp.Body.Close()
+	if resp.StatusCode != 200 {
+		t.Fatal("health depends on majority")
+	}
+	pending := make(chan error, 1)
+	go func() {
+		r, _ := http.NewRequestWithContext(ctx, "GET", server.URL+"/api/kv?key=twenty", nil)
+		r.AddCookie(cookie)
+		resp, err := server.Client().Do(r)
+		if err == nil {
+			io.Copy(io.Discard, resp.Body)
+			resp.Body.Close()
+		}
+		pending <- err
+	}()
 	waitFor(t, func() bool { return c.Stats().ActiveRequests > 0 })
 	s.BeginShutdown()
 	s.Close()
 	readers.Wait()
-	<-pending
+	if err := <-pending; err != nil {
+		t.Fatal(err)
+	}
 	if n, _ := s.observer.Counts(); n != 0 || s.ActiveRequests() != 0 || c.Stats().ActiveRequests != 0 {
 		t.Fatal("resources not released")
 	}
