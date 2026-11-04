@@ -3,6 +3,12 @@
 独立模块 `kvserver-demo`，使用 Go 1.27.3；不依赖课程模块。
 启动命令与健康检查见[工程 README](../README.md)，外部接口见[API 契约](../docs/api.md)。
 
+## 本地配置
+
+在本目录执行 `cp -n .env.example .env`，编辑 `.env` 填写 `ADMIN_PASSWORD`，然后运行 `go run ./cmd/demo`。模板适用于前端 Vite 的 `http://localhost:5173` 开发地址。
+
+启动时通过 `github.com/joho/godotenv` 加载**当前工作目录**中的 `.env`，随后执行配置校验。已存在的进程环境变量（包括空值）优先；没有 `.env` 也能启动，格式错误或无法读取则报错退出。`.env` 已被 Git 忽略，仓库只保留 `.env.example`。Render 继续使用平台环境变量。
+
 ## 存储与编码
 
 - `internal/storage.Memory` 实现 `core.Storage`，零值可用，或通过 `storage.New()` 创建。

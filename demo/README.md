@@ -12,15 +12,15 @@
 
 ## 统一本地命令
 
-以下命令从仓库根目录执行。先交互输入管理员密码（回车结束、不回显）：
+以下命令从仓库根目录执行。首次启动时复制配置模板，在 `demo/backend/.env` 中填写 `ADMIN_PASSWORD`：
 
 ```bash
-read -rs -p '本地管理员密码：' ADMIN_PASSWORD
-export ADMIN_PASSWORD
+cp -n demo/backend/.env.example demo/backend/.env
+# 编辑 demo/backend/.env，填写 ADMIN_PASSWORD
 make -C demo dev
 ```
 
-访问 [http://localhost:5173](http://localhost:5173)。登录使用刚输入的密码；不设置密码时页面可匿名观察，管理员功能不可用。开发命令同时管理后端 8080 和 Vite 5173，Ctrl-C / SIGTERM 或任一服务退出时清理两个进程组。可用 `PORT` / `WEB_PORT` 设置其他不同端口；仍按终端打印的 localhost 地址访问。
+访问 [http://localhost:5173](http://localhost:5173)。登录使用 `.env` 中的密码；不设置密码时页面可匿名观察，管理员功能不可用。后端通过 dotenv 加载工作目录下的 `.env`，已设置的进程环境变量优先；文件不存在时仍可直接使用环境变量启动。真实 `.env` 已被 Git 忽略。开发命令同时管理后端 8080 和 Vite 5173，Ctrl-C / SIGTERM 或任一服务退出时清理两个进程组。开发脚本统一设置端口、Origin、HTTP Cookie 和 API 模式，可用 shell 环境变量 `PORT` / `WEB_PORT` 设置其他不同端口；仍按终端打印的 localhost 地址访问。
 
 | 命令 | 行为 |
 |---|---|
@@ -36,10 +36,10 @@ make -C demo dev
 
 ```bash
 make -C demo build
-STATIC_DIR="$PWD/demo/build/web" ALLOW_INSECURE_HTTP=true ./demo/build/demo
+(cd demo/backend && STATIC_DIR=../build/web PUBLIC_ORIGIN=http://localhost:8080 ALLOW_INSECURE_HTTP=true ../build/demo)
 ```
 
-访问 [http://localhost:8080](http://localhost:8080)；使用同一 shell 已导出的管理员密码。`STATIC_DIR` 为空时为 API 开发模式；设置后目录必须包含 `index.html`。`/about` 可直接访问或刷新，缺失资源及未知 API 返回 404。默认监听 `0.0.0.0:8080`，可通过 `PORT` 改变端口；`/healthz` 与 Leader / 多数派无关。
+访问 [http://localhost:8080](http://localhost:8080)；使用 `.env` 中的管理员密码。`STATIC_DIR` 为空时为 API 开发模式；设置后目录必须包含 `index.html`。`/about` 可直接访问或刷新，缺失资源及未知 API 返回 404。默认监听 `0.0.0.0:8080`，可通过 `PORT` 改变端口；`/healthz` 与 Leader / 多数派无关。
 
 ## 演示与结果语义
 

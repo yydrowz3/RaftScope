@@ -25,7 +25,7 @@ func main() {
 }
 
 func run(logger *slog.Logger) error {
-	cfg, err := config.Load(os.Getenv)
+	cfg, err := config.LoadEnvironment(".env")
 	if err != nil {
 		return err
 	}

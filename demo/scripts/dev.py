@@ -29,7 +29,7 @@ def main():
     frontend_env = {**os.environ, "DEMO_API_TARGET": f"http://127.0.0.1:{port}"}
     children = []
     try:
-        children.append(subprocess.Popen([str(binary)], cwd=root, env=backend_env,
+        children.append(subprocess.Popen([str(binary)], cwd=root / "backend", env=backend_env,
                                          start_new_session=True))
         children.append(subprocess.Popen(
             ["pnpm", "dev", "--host", "127.0.0.1", "--port", str(web_port), "--strictPort"],

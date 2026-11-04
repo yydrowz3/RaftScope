@@ -39,12 +39,12 @@ pnpm dev
 访问终端显示的 Vite 开发地址。`/api` 已代理至 `http://127.0.0.1:8080`，保留原始 Host 与 Origin，SSE 可直接流式转发。后端在 `../backend` 启动：
 
 ```bash
-read -rs -p '本地管理员密码：' ADMIN_PASSWORD
-export ADMIN_PASSWORD
-ALLOW_INSECURE_HTTP=true PUBLIC_ORIGIN=http://localhost:5173 go run ./cmd/demo
+cp -n .env.example .env
+# 编辑 .env，填写 ADMIN_PASSWORD
+go run ./cmd/demo
 ```
 
-浏览器统一访问 Vite 地址并使用相对 `/api` URL，fetch 沿用同源 Cookie，EventSource 使用 `/api/events`。Origin 的主机与端口须与实际 Vite 地址一致（若端口变化同步配置）。密码只用于本地进程环境，不写入前端变量或持久化。健康检查直接访问后端 `/healthz`。控制台与四个预设演示均已接入。
+浏览器统一访问 Vite 地址并使用相对 `/api` URL，fetch 沿用同源 Cookie，EventSource 使用 `/api/events`。Origin 的主机与端口须与实际 Vite 地址一致（若端口变化同步配置后端 `.env` 中的 `PUBLIC_ORIGIN`）。密码由后端 dotenv 加载，不写入前端变量；真实 `.env` 已被 Git 忽略。健康检查直接访问后端 `/healthz`。控制台与四个预设演示均已接入。
 
 只维护 `pnpm-lock.yaml`，不要混用 npm 或 Yarn 生成其他锁文件。新增依赖使用 `pnpm add`，开发依赖使用 `pnpm add -D`，并提交更新后的 manifest 和锁文件。
 

@@ -1,6 +1,74 @@
 package config
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestLoadEnvironment(t *testing.T) {
+	for _, tt := range []struct {
+		name      string
+		contents  string
+		missing   bool
+		overrides map[string]string
+		port      string
+		password  string
+		insecure  bool
+		invalid   bool
+	}{
+		{name: "dotenv", contents: "PORT=9090\nexport ADMIN_PASSWORD='local # password'\nALLOW_INSECURE_HTTP=true\nPUBLIC_ORIGIN=http://localhost:5173\n", port: "9090", password: "local # password", insecure: true},
+		{name: "environment wins", contents: "PORT=9090\nADMIN_PASSWORD=file-password\n", overrides: map[string]string{"PORT": "10000", "ADMIN_PASSWORD": "process-password"}, port: "10000", password: "process-password"},
+		{name: "empty environment wins", contents: "ADMIN_PASSWORD=file-password\n", overrides: map[string]string{"ADMIN_PASSWORD": ""}, port: "8080"},
+		{name: "missing file", missing: true, overrides: map[string]string{"PORT": "10000"}, port: "10000"},
+		{name: "invalid dotenv", contents: "ADMIN_PASSWORD=\"do-not-log-this-secret\n", invalid: true},
+		{name: "invalid configuration", contents: "PORT=65536\n", invalid: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			clearConfigEnvironment(t)
+			for key, value := range tt.overrides {
+				t.Setenv(key, value)
+			}
+			filename := filepath.Join(t.TempDir(), ".env")
+			if !tt.missing {
+				if err := os.WriteFile(filename, []byte(tt.contents), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			cfg, err := LoadEnvironment(filename)
+			if (err != nil) != tt.invalid {
+				t.Fatalf("LoadEnvironment error = %v; want invalid=%v", err, tt.invalid)
+			}
+			if err != nil {
+				if strings.Contains(err.Error(), "do-not-log-this-secret") {
+					t.Fatal("dotenv error disclosed source contents")
+				}
+				return
+			}
+			if cfg.Address != "0.0.0.0:"+tt.port || cfg.Auth.Password != tt.password || cfg.Auth.InsecureHTTP != tt.insecure {
+				t.Fatal("loaded configuration does not match expected dotenv/environment values")
+			}
+		})
+	}
+}
+
+func TestLoadEnvironmentUnreadableFile(t *testing.T) {
+	clearConfigEnvironment(t)
+	if _, err := LoadEnvironment(t.TempDir()); err == nil {
+		t.Fatal("expected an error when dotenv path is a directory")
+	}
+}
+
+func clearConfigEnvironment(t *testing.T) {
+	t.Helper()
+	for _, key := range []string{"PORT", "ADMIN_PASSWORD", "ALLOW_INSECURE_HTTP", "PUBLIC_ORIGIN", "TRUSTED_PROXY_CIDRS", "STATIC_DIR"} {
+		t.Setenv(key, "")
+		if err := os.Unsetenv(key); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
 
 func TestPort(t *testing.T) {
 	for _, tt := range []struct {

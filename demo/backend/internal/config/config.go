@@ -2,12 +2,16 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"net"
 	"net/netip"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
+
+	"github.com/joho/godotenv"
 
 	"kvserver-demo/internal/auth"
 )
@@ -16,6 +20,16 @@ type Config struct {
 	Address   string
 	Auth      auth.Config
 	StaticDir string
+}
+
+// LoadEnvironment loads optional dotenv defaults before validating configuration.
+// Existing environment variables, including empty values, take precedence.
+func LoadEnvironment(filename string) (Config, error) {
+	if err := godotenv.Load(filename); err != nil && !errors.Is(err, os.ErrNotExist) {
+		// Parser errors may include source lines containing credentials.
+		return Config{}, fmt.Errorf("could not load dotenv file %q", filename)
+	}
+	return Load(os.Getenv)
 }
 
 // Load accepts an environment lookup so configuration is testable without
