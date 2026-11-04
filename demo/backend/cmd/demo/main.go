@@ -40,7 +40,7 @@ func run(logger *slog.Logger) error {
 	defer stop()
 	server := &http.Server{
 		Addr:              cfg.Address,
-		Handler:           httpapi.NewHandler(httpapi.Options{Auth: cfg.Auth, Observer: observer}),
+		Handler:           httpapi.NewHandler(httpapi.Options{Auth: cfg.Auth, Observer: observer, Cluster: business}),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	done := make(chan error, 1)

@@ -98,7 +98,7 @@ Validation:
 
 - [x] 04.1 管理员会话与权限
 - [x] 04.2 状态采集与 SSE
-- [ ] 04.3 KV 与集群控制 API
+- [x] 04.3 KV 与集群控制 API
 - [ ] 04.4 限制、日志与优雅退出
 
 ### 05 前端
@@ -145,3 +145,4 @@ Validation:
 | 03.5 | `go test -race -timeout=90s ./internal/cluster/...`；`go test -race -timeout=120s ./...`、`go vet ./...`、`go mod verify`；相对链接、课程代码隔离与暂存审查 | 全部通过；Porcupine v1.0.3 非确定版本模型仅接受 Ok，未知写入保留；并发/分区/节点恢复/真实快照、丢响应与超时后提交均线性一致；50 次节点停启、20 次重置后主任务/等待者/调用计数归零，运行基线 24 个任务 |
 | 04.1 | `go test -race ./internal/auth/... ./internal/httpapi/... ./internal/config/...`、`go vet ./internal/auth/... ./internal/httpapi/... ./internal/config/...`；暂存审查与 `git diff --cached --check` | 通过；覆盖会话/过期/注销/重启、常量时间摘要、登录与缓存上限、同源及代理信任、无密码模式；生产默认 Secure，本地需显式配置 |
 | 04.2 | `go test -race -timeout=40s ./internal/observe/... ./internal/httpapi/...`、`go vet ./internal/observe/... ./internal/httpapi/...`；暂存审查与 `git diff --cached --check` | 通过；真实 HTTP 首帧与 flush、20 连接/断线释放、慢队列回收、500 条历史、重置清除并发送 reset、状态副本及无提案读取；心跳 15 秒，写入期限 2 秒 |
+| 04.3 | `go test -race -timeout=90s ./internal/httpapi/... ./internal/cluster/...`、相关包 `go vet`；真实进程 `/healthz` 与 `/api/state` 冒烟；前端 `pnpm build`、代理配置 Oxlint/Oxfmt；暂存审查 | 全部通过；覆盖已实现路由/权限/输入/取消、真实写入丢响应的 WRITE_UNKNOWN、重置及无多数派健康检查；Vite 仅有既有未来 native loader 提示 |

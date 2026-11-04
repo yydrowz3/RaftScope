@@ -14,11 +14,14 @@ import (
 type Options struct {
 	Auth     auth.Config
 	Observer *observe.Hub
+	Cluster  Business
 }
 type Server struct {
 	mux      *http.ServeMux
 	auth     *auth.Manager
 	observer *observe.Hub
+	cluster  Business
+	control  chan struct{}
 }
 
 func NewHandler(options ...Options) *Server {
@@ -26,7 +29,7 @@ func NewHandler(options ...Options) *Server {
 	if len(options) > 0 {
 		opts = options[0]
 	}
-	s := &Server{mux: http.NewServeMux(), auth: auth.New(opts.Auth), observer: opts.Observer}
+	s := &Server{mux: http.NewServeMux(), auth: auth.New(opts.Auth), observer: opts.Observer, cluster: opts.Cluster, control: make(chan struct{}, 1)}
 	s.mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, api.HealthResponse{Status: "ok"}) })
 	if s.observer != nil {
 		s.mux.HandleFunc("GET /api/state", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, s.observer.State()) })
@@ -39,8 +42,20 @@ func NewHandler(options ...Options) *Server {
 		writeJSON(w, 200, s.auth.Session(r))
 	})))
 	// Reserve protected routes until business handlers are attached in 04.3/06.
-	for _, pattern := range []string{"GET /api/kv", "PUT /api/kv", "POST /api/nodes/{id}/start", "POST /api/nodes/{id}/stop", "PUT /api/network", "POST /api/cluster/reset", "POST /api/scenarios", "DELETE /api/scenarios/current"} {
+	for _, pattern := range []string{"POST /api/scenarios", "DELETE /api/scenarios/current"} {
 		s.mux.Handle(pattern, s.admin(http.NotFoundHandler()))
+	}
+	if s.cluster != nil {
+		s.mux.Handle("GET /api/kv", s.admin(http.HandlerFunc(s.get)))
+		s.mux.Handle("PUT /api/kv", s.admin(http.HandlerFunc(s.put)))
+		s.mux.Handle("POST /api/nodes/{id}/start", s.admin(http.HandlerFunc(s.nodeControl)))
+		s.mux.Handle("POST /api/nodes/{id}/stop", s.admin(http.HandlerFunc(s.nodeControl)))
+		s.mux.Handle("PUT /api/network", s.admin(http.HandlerFunc(s.network)))
+		s.mux.Handle("POST /api/cluster/reset", s.admin(http.HandlerFunc(s.reset)))
+	} else {
+		for _, pattern := range []string{"GET /api/kv", "PUT /api/kv", "POST /api/nodes/{id}/start", "POST /api/nodes/{id}/stop", "PUT /api/network", "POST /api/cluster/reset"} {
+			s.mux.Handle(pattern, s.admin(http.NotFoundHandler()))
+		}
 	}
 	return s
 }

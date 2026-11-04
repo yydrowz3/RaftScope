@@ -36,7 +36,13 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-访问终端显示的 Vite 开发地址。Go 后端可在 `../backend` 使用 `go run ./cmd/demo` 启动，目前仅提供 `/healthz`；当前无 `/api` 开发代理，业务联调在后续步骤接入。
+访问终端显示的 Vite 开发地址。`/api` 已代理至 `http://127.0.0.1:8080`，保留原始 Host 与 Origin，SSE 可直接流式转发。后端在 `../backend` 启动：
+
+```bash
+ADMIN_PASSWORD=本地测试密码 ALLOW_INSECURE_HTTP=true PUBLIC_ORIGIN=http://localhost:5173 go run ./cmd/demo
+```
+
+浏览器统一访问 Vite 地址并使用相对 `/api` URL，fetch 沿用同源 Cookie，EventSource 使用 `/api/events`。Origin 的主机与端口须与实际 Vite 地址一致（若端口变化同步配置）。密码只用于本地进程环境，不写入前端变量或持久化。健康检查直接访问后端 `/healthz`。前端业务页面在子计划 05 实现。
 
 只维护 `pnpm-lock.yaml`，不要混用 npm 或 Yarn 生成其他锁文件。新增依赖使用 `pnpm add`，开发依赖使用 `pnpm add -D`，并提交更新后的 manifest 和锁文件。
 
