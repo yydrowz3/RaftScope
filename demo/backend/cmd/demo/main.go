@@ -31,7 +31,7 @@ func run(logger *slog.Logger) error {
 	defer stop()
 	server := &http.Server{
 		Addr:              cfg.Address,
-		Handler:           httpapi.NewHandler(),
+		Handler:           httpapi.NewHandler(httpapi.Options{Auth: cfg.Auth}),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	done := make(chan error, 1)

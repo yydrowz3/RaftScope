@@ -96,7 +96,7 @@ Validation:
 
 ### 04 API、权限与观测
 
-- [ ] 04.1 管理员会话与权限
+- [x] 04.1 管理员会话与权限
 - [ ] 04.2 状态采集与 SSE
 - [ ] 04.3 KV 与集群控制 API
 - [ ] 04.4 限制、日志与优雅退出
@@ -143,3 +143,5 @@ Validation:
 | 03.3 | `go test -race -timeout=60s ./internal/node/... ./internal/client/... ./internal/cluster/...`；暂存审查与 `git diff --cached --check` | 通过；正式 Get/Put 走日志、故障切换、全部节点停启、无多数派超时/未知写入、期限与 Leader 缓存、重置中取消及旧代迟到结果隔离、实际丢失写入响应后的冲突语义 |
 | 03.4 | `go test -race -timeout=90s ./internal/rsm/... ./internal/cluster/...`；暂存审查与 `git diff --cached --check` | 通过；同一应用边界快照、启动前恢复、覆盖等待者与旧快照拒绝、损坏/边界不匹配拒绝启动、真实自动压缩与 InstallSnapshot、后续写入及全体重启后读取一致 |
 | 03.5 | `go test -race -timeout=90s ./internal/cluster/...`；`go test -race -timeout=120s ./...`、`go vet ./...`、`go mod verify`；相对链接、课程代码隔离与暂存审查 | 全部通过；Porcupine v1.0.3 非确定版本模型仅接受 Ok，未知写入保留；并发/分区/节点恢复/真实快照、丢响应与超时后提交均线性一致；50 次节点停启、20 次重置后主任务/等待者/调用计数归零，运行基线 24 个任务 |
+
+| 04.1 | `go test -race ./internal/auth/... ./internal/httpapi/... ./internal/config/...`、`go vet ./internal/auth/... ./internal/httpapi/... ./internal/config/...`；暂存审查与 `git diff --cached --check` | 通过；覆盖会话/过期/注销/重启、常量时间摘要、登录与缓存上限、同源及代理信任、无密码模式；生产默认 Secure，本地需显式配置 |

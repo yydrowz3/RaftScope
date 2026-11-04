@@ -21,7 +21,7 @@ func TestPort(t *testing.T) {
 			t.Parallel()
 			cfg, err := Load(func(key string) string {
 				if key != "PORT" {
-					t.Fatalf("unexpected environment lookup: %s", key)
+					return ""
 				}
 				return tt.port
 			})
@@ -29,5 +29,18 @@ func TestPort(t *testing.T) {
 				t.Fatalf("Load(PORT=%q) = %+v, %v; want address %q, invalid=%v", tt.port, cfg, err, tt.address, tt.invalid)
 			}
 		})
+	}
+}
+
+func TestAuthConfiguration(t *testing.T) {
+	for _, values := range []map[string]string{{"ALLOW_INSECURE_HTTP": "yes"}, {"PUBLIC_ORIGIN": "https://demo.test/path"}, {"TRUSTED_PROXY_CIDRS": "any"}} {
+		if _, err := Load(func(key string) string { return values[key] }); err == nil {
+			t.Fatal(values)
+		}
+	}
+	values := map[string]string{"ADMIN_PASSWORD": "secret", "ALLOW_INSECURE_HTTP": "true", "PUBLIC_ORIGIN": "http://localhost:5173", "TRUSTED_PROXY_CIDRS": "127.0.0.1/32, ::1/128"}
+	cfg, err := Load(func(key string) string { return values[key] })
+	if err != nil || cfg.Auth.Password != "secret" || !cfg.Auth.InsecureHTTP || len(cfg.Auth.TrustedProxies) != 2 {
+		t.Fatalf("configuration failed: %v", err)
 	}
 }

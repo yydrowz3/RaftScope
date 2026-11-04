@@ -3,12 +3,17 @@ package config
 
 import (
 	"fmt"
+	"kvserver-demo/internal/auth"
 	"net"
+	"net/netip"
+	"net/url"
 	"strconv"
+	"strings"
 )
 
 type Config struct {
 	Address string
+	Auth    auth.Config
 }
 
 // Load accepts an environment lookup so configuration is testable without
@@ -27,5 +32,26 @@ func Load(getenv func(string) string) (Config, error) {
 	if err != nil || n < 1 || n > 65535 {
 		return Config{}, fmt.Errorf("PORT must be a decimal integer between 1 and 65535")
 	}
-	return Config{Address: net.JoinHostPort("0.0.0.0", strconv.Itoa(n))}, nil
+	cfg := Config{Address: net.JoinHostPort("0.0.0.0", strconv.Itoa(n)), Auth: auth.Config{Password: getenv("ADMIN_PASSWORD"), PublicOrigin: getenv("PUBLIC_ORIGIN")}}
+	local := getenv("ALLOW_INSECURE_HTTP")
+	if local != "" && local != "true" && local != "false" {
+		return Config{}, fmt.Errorf("ALLOW_INSECURE_HTTP must be true or false")
+	}
+	cfg.Auth.InsecureHTTP = local == "true"
+	if origin := cfg.Auth.PublicOrigin; origin != "" {
+		u, err := url.Parse(origin)
+		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" {
+			return Config{}, fmt.Errorf("PUBLIC_ORIGIN must be an http(s) origin without path")
+		}
+	}
+	if proxies := getenv("TRUSTED_PROXY_CIDRS"); proxies != "" {
+		for _, value := range strings.Split(proxies, ",") {
+			prefix, err := netip.ParsePrefix(strings.TrimSpace(value))
+			if err != nil {
+				return Config{}, fmt.Errorf("invalid TRUSTED_PROXY_CIDRS prefix")
+			}
+			cfg.Auth.TrustedProxies = append(cfg.Auth.TrustedProxies, prefix)
+		}
+	}
+	return cfg, nil
 }

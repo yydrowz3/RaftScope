@@ -139,3 +139,9 @@ go mod verify
 ```
 
 已覆盖并发/分区/重启/快照历史、已应用写入丢响应与超时后继续提交，以及连续 50 次节点停启和 20 次集群重置。未将课程测试、业务 HTTP/SSE 或前端接入计入本阶段完成范围。
+
+## 管理员会话
+
+运行时通过 `ADMIN_PASSWORD` 设置单密码，不配置时公开观察仍可用，管理接口返回 `ADMIN_UNAVAILABLE`。会话只在进程内保存（最多 256 个），绝对有效期 8 小时；Cookie 默认 Secure、HttpOnly、SameSite=Strict。仅本地 HTTP 开发时显式设置 `ALLOW_INSECURE_HTTP=true`。
+
+变更请求必须携带匹配的 Origin。TLS 在反向代理终止时设置 `PUBLIC_ORIGIN=https://实际域名`，不带尾斜线；本地 Vite 联调设置 `PUBLIC_ORIGIN=http://localhost:5173`。不从任意客户端代理头推断协议。只有显式列入 `TRUSTED_PROXY_CIDRS` 的代理可以提供 X-Forwarded-For；从右到左遇到非信任地址即停止解析。登录限流每 IP 每分钟 5 次，最多保留 1024 个地址桶，超限拒绝新地址直至回收。
