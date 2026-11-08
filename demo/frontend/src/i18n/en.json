@@ -1,4 +1,8 @@
 {
+  "Completed QPS": "Completed QPS",
+  "Successful QPS": "Successful QPS",
+  "Last {{seconds}} seconds": "Last {{seconds}} seconds",
+  "Stale data": "Stale data",
   "Connection lost. Check your network and try again.": "Connection lost. Check your network and try again.",
   "The response was incomplete. Verify the result on the server.": "The response was incomplete. Verify the result on the server.",
   "Request incomplete. Please try again later.": "Request incomplete. Please try again later.",

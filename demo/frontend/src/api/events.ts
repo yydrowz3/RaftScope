@@ -24,6 +24,11 @@ function statePayload(value: unknown): value is ClusterState {
   const state = value as ClusterState;
   return (
     typeof state.clusterId === "string" &&
+    state.metrics?.windowSeconds === 5 &&
+    [state.metrics.completedQps, state.metrics.successQps].every(
+      (rate) => typeof rate === "number" && Number.isFinite(rate) && rate >= 0,
+    ) &&
+    state.metrics.successQps <= state.metrics.completedQps &&
     Array.isArray(state.nodes) &&
     state.nodes.length > 0 &&
     state.nodes.every(

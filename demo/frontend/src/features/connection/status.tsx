@@ -35,6 +35,7 @@ export function ConnectionStatus() {
 export function ClusterSummary() {
   const { t, i18n } = useTranslation();
   const state = useCluster((s) => s.state);
+  const live = useCluster((s) => s.connection === "live");
   if (!state)
     return (
       <p className="py-4 text-xs text-muted-foreground">
@@ -63,24 +64,54 @@ export function ClusterSummary() {
       value: state.network.succeeded,
       suffix: ` / ${state.network.sent.toLocaleString(i18n.language)}`,
     },
+    {
+      label: t("Completed QPS"),
+      value: state.metrics.completedQps,
+      suffix: "",
+      qps: true,
+    },
+    {
+      label: t("Successful QPS"),
+      value: state.metrics.successQps,
+      suffix: "",
+      qps: true,
+    },
   ];
   return (
     <div
       aria-label={t("Cluster overview")}
-      className="grid min-w-0 grid-cols-2 gap-3 lg:grid-cols-[repeat(4,minmax(0,1fr))_minmax(0,1.5fr)]"
+      className="grid min-w-0 grid-cols-2 gap-3 lg:grid-cols-4"
     >
       {metrics.map((metric) => (
-        <Card key={metric.label} size="sm" className="min-w-0 shadow-none">
+        <Card
+          key={metric.label}
+          size="sm"
+          className="min-w-0 shadow-none"
+          aria-label={metric.label}
+        >
           <CardContent>
             <span className="mb-2 block text-[11px] text-muted-foreground">{metric.label}</span>
             <strong className="font-mono text-2xl font-medium tabular-nums">
-              {metric.raw ? metric.value : metric.value.toLocaleString(i18n.language)}
+              {metric.raw
+                ? metric.value
+                : metric.value.toLocaleString(
+                    i18n.language,
+                    metric.qps ? { minimumFractionDigits: 1, maximumFractionDigits: 1 } : undefined,
+                  )}
               <small className="text-xs font-normal text-muted-foreground">{metric.suffix}</small>
             </strong>
+            {metric.qps && (
+              <p className="mt-2 text-[10px] text-muted-foreground">
+                {t("Last {{seconds}} seconds", { seconds: state.metrics.windowSeconds })}
+                {!live && (
+                  <span className="ml-2 text-amber-700 dark:text-amber-300">{t("Stale data")}</span>
+                )}
+              </p>
+            )}
           </CardContent>
         </Card>
       ))}
-      <Card size="sm" className="col-span-2 min-w-0 shadow-none lg:col-span-1">
+      <Card size="sm" className="col-span-2 min-w-0 shadow-none">
         <CardContent>
           <span className="mb-3 block text-[11px] text-muted-foreground">{t("Cluster ID")}</span>
           <code className="block truncate text-xs text-primary" title={state.clusterId}>

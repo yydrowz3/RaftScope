@@ -1,4 +1,8 @@
 {
+  "Completed QPS": "完成 QPS",
+  "Successful QPS": "成功 QPS",
+  "Last {{seconds}} seconds": "近 {{seconds}} 秒",
+  "Stale data": "数据已过期",
   "Connection lost. Check your network and try again.": "连接中断，请检查网络后重试",
   "The response was incomplete. Verify the result on the server.": "响应未能完整读取，请重新核对服务端结果",
   "Request incomplete. Please try again later.": "请求未完成，请稍后重试",

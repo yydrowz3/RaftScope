@@ -189,8 +189,16 @@ type ScenarioState struct {
 	Reason        *string           `json:"reason"`
 }
 
+// KVMetrics reports logical KV completions in the last WindowSeconds seconds.
+type KVMetrics struct {
+	WindowSeconds float64 `json:"windowSeconds"`
+	CompletedQPS  float64 `json:"completedQps"`
+	SuccessQPS    float64 `json:"successQps"`
+}
+
 type ClusterState struct {
 	ClusterID        string            `json:"clusterId"`
+	Metrics          KVMetrics         `json:"metrics"`
 	Nodes            []NodeState       `json:"nodes"`
 	Network          NetworkState      `json:"network"`
 	RecentOperations []RecentOperation `json:"recentOperations"`

@@ -60,15 +60,20 @@ links[i][j]=false 同时阻断双向请求与响应；非法尺寸、类型或�
 
 ## 集群状态
 
-`ClusterState` 有以下五个必填字段：
+`ClusterState` 有以下六个必填字段：
 
 | 字段 | 类型与含义 |
 |---|---|
 | `clusterId` | string，进程启动或集群重置后更换 |
+| `metrics` | `KVMetrics`：`{windowSeconds:5,completedQps:number,successQps:number}`，近 5 秒完成 QPS 与成功 QPS |
 | `nodes` | `NodeState[]`，按 ID 排序且固定包含 0/1/2/3/4 五节点 |
 | `network` | `NetworkState`：`{links:NetworkMatrix,sent:number,succeeded:number,failed:number}`，当前集群累计 RPC 计数；在途调用可使 sent 大于 succeeded+failed |
 | `recentOperations` | `RecentOperation[]`，按完成顺序从旧到新，最多 20 条；重置清空，旧集群迟到结果丢弃 |
 | `scenario` | `ScenarioState`，无演示时 status 为 idle |
+
+`metrics` 按逻辑 KV 请求的完成时间统计 `(当前时间−5秒, 当前时间]`，两个 QPS 均固定以 5 秒作分母，启动不足 5 秒时也不缩短分母。Get、Put、手工操作和演示场景（含定点诊断）都计入；内部重试与副本执行不重复计数。只有返回 `OK` 才计入成功量，`NO_KEY`、`VERSION_CONFLICT`、`TIMEOUT`、`WRITE_UNKNOWN` 等结果只计入完成量。鉴权、参数校验、限流、场景占用等入口拒绝不计入。
+
+统计独立于最近 20 条操作记录，空闲 5 秒后归零；节点重启保留窗口，集群重置清零并丢弃旧集群迟到结果。`GET /api/state` 与 SSE `state` / `reset` 使用同一统计来源，每 200ms 随状态推送刷新。控制台断线时保留最后数值并标记数据已过期，恢复后使用服务端状态。
 
 `NodeState` 字段：
 

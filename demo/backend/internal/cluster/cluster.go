@@ -39,6 +39,7 @@ type Outcome struct {
 }
 type State struct {
 	ClusterID        string
+	Metrics          api.KVMetrics
 	Nodes            [core.NodeCount]core.NodeState
 	Network          transport.Snapshot
 	RecentOperations []Outcome
@@ -61,6 +62,7 @@ type generation struct {
 	stores   [core.NodeCount]*storage.Memory
 	starts   [core.NodeCount]int64
 	recent   []Outcome
+	metrics  operationWindow
 	client   *client.Client
 	requests sync.WaitGroup
 	active   atomic.Int32
@@ -179,6 +181,11 @@ func (c *Cluster) execute(ctx context.Context, command kv.Command, diagnostic *c
 		outcome.Result = kv.Result{Code: code}
 		return outcome
 	}
+	if code := kv.Validate(command); code != kv.OK {
+		c.mu.RUnlock()
+		outcome.Result = kv.Result{Code: code}
+		return outcome
+	}
 	g.requests.Add(1)
 	g.active.Add(1)
 	c.mu.RUnlock()
@@ -213,6 +220,7 @@ func (c *Cluster) execute(ctx context.Context, command kv.Command, diagnostic *c
 	c.mu.RLock()
 	if c.current == g && !g.retiring && !c.closed {
 		g.mu.Lock()
+		g.metrics.record(outcome.Result.Code == kv.OK)
 		if len(g.recent) == RecentLimit {
 			copy(g.recent, g.recent[1:])
 			g.recent[len(g.recent)-1] = outcome
@@ -235,8 +243,9 @@ func (c *Cluster) State() State {
 	g.mu.RLock()
 	nodes := g.nodes
 	recent := append([]Outcome{}, g.recent...)
+	metrics := g.metrics.snapshot()
 	g.mu.RUnlock()
-	state := State{ClusterID: g.id, Network: g.net.Snapshot(), RecentOperations: recent, Scenario: scenario}
+	state := State{ClusterID: g.id, Metrics: metrics, Network: g.net.Snapshot(), RecentOperations: recent, Scenario: scenario}
 	for id, n := range nodes {
 		if n != nil {
 			state.Nodes[id] = n.State()
@@ -416,8 +425,9 @@ func (c *Cluster) Observation() (State, []raft.Event) {
 	g.mu.RLock()
 	nodes := g.nodes
 	recent := append([]Outcome{}, g.recent...)
+	metrics := g.metrics.snapshot()
 	g.mu.RUnlock()
-	state := State{ClusterID: g.id, Network: g.net.Snapshot(), RecentOperations: recent, Scenario: cloneScenario(c.scenario), ScenarioEvents: append([]ScenarioEvent{}, c.scenarioEvents...)}
+	state := State{ClusterID: g.id, Metrics: metrics, Network: g.net.Snapshot(), RecentOperations: recent, Scenario: cloneScenario(c.scenario), ScenarioEvents: append([]ScenarioEvent{}, c.scenarioEvents...)}
 	c.scenarioEvents = nil
 	events := make([]raft.Event, 0)
 	for id, n := range nodes {

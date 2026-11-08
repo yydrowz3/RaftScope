@@ -188,6 +188,9 @@ func TestNoQuorumTimeoutAndUnknownWrite(t *testing.T) {
 		}
 		return true
 	})
+	if got := c.State().Metrics; got.CompletedQPS != 0.4 || got.SuccessQPS != 0 {
+		t.Fatal("timeout/unknown results must count as unsuccessful completions", got)
+	}
 	for id := range core.NodeCount {
 		if err := c.StopNode(core.NodeID(id)); err != nil {
 			t.Fatal(err)
@@ -218,7 +221,7 @@ func TestResetCancelsInFlightAndSeparatesHistory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if next == old || next != c.State().ClusterID || len(c.State().RecentOperations) != 0 {
+	if next == old || next != c.State().ClusterID || len(c.State().RecentOperations) != 0 || c.State().Metrics.CompletedQPS != 0 || c.State().Metrics.SuccessQPS != 0 {
 		t.Fatal("reset reused state/history")
 	}
 	select {
@@ -296,7 +299,7 @@ func TestLateOldSuccessCannotEnterNewGenerationHistory(t *testing.T) {
 	if out.ClusterID != old {
 		t.Fatal("late response relabelled with new ID")
 	}
-	if state := c.State(); state.ClusterID == old || len(state.RecentOperations) != 0 || !reflect.DeepEqual(state.Nodes[0].KV, map[string]core.VersionedValue{}) {
+	if state := c.State(); state.ClusterID == old || len(state.RecentOperations) != 0 || state.Metrics.CompletedQPS != 0 || state.Metrics.SuccessQPS != 0 || !reflect.DeepEqual(state.Nodes[0].KV, map[string]core.VersionedValue{}) {
 		t.Fatal("late response polluted new generation")
 	}
 }

@@ -8,6 +8,7 @@ import { clusterEvent, clusterState } from "@/test/fixtures";
 import { mockAPI, renderConsole } from "@/test/helpers";
 import { MockEventSource, stream } from "@/test/stream";
 import { acquireEvents } from "@/api/events";
+import i18n, { setLanguage } from "@/i18n";
 
 beforeEach(() => {
   mockAPI();
@@ -189,4 +190,80 @@ test("localized descriptors preserve legacy payloads and reject malformed params
     }),
   );
   expect(useCluster.getState().events).toHaveLength(1);
+});
+
+test("QPS cards show server values, stale data, reconnection and reset", async () => {
+  const { screen } = await renderConsole();
+  await expect.poll(() => MockEventSource.instances.length).toBeGreaterThan(0);
+  const state = clusterState();
+  state.metrics = { windowSeconds: 5, completedQps: 3.4, successQps: 2.2 };
+  await act(() => stream().send("state", state));
+  const completed = screen.getByLabelText("Completed QPS", { exact: true });
+  const successful = screen.getByLabelText("Successful QPS", { exact: true });
+  await expect.element(completed.getByText("3.4", { exact: true })).toBeVisible();
+  await expect.element(successful.getByText("2.2", { exact: true })).toBeVisible();
+  await expect.element(completed.getByText("Last 5 seconds")).toBeVisible();
+  await act(() => stream().fail());
+  await expect.element(completed.getByText("3.4", { exact: true })).toBeVisible();
+  await expect.element(completed.getByText("Stale data", { exact: true })).toBeVisible();
+  await expect.element(successful.getByText("Stale data", { exact: true })).toBeVisible();
+  state.metrics = { windowSeconds: 5, completedQps: 1, successQps: 0.6 };
+  await act(() => {
+    stream().open();
+    stream().send("state", state);
+  });
+  await expect.element(completed.getByText("1.0", { exact: true })).toBeVisible();
+  await expect.element(successful.getByText("0.6", { exact: true })).toBeVisible();
+  await expect.element(completed.getByText("Stale data", { exact: true })).not.toBeInTheDocument();
+  await act(() => stream().send("reset", clusterState("reset-qps")));
+  await expect.element(completed.getByText("0.0", { exact: true })).toBeVisible();
+  await expect.element(successful.getByText("0.0", { exact: true })).toBeVisible();
+  for (const [language, label, window] of [
+    ["zh-CN", "完成 QPS", "近 5 秒"],
+    ["ja", "完了 QPS", "直近 5 秒"],
+  ] as const) {
+    await act(() => setLanguage(language));
+    const card = screen.getByLabelText(label, { exact: true });
+    await expect.element(card.getByText(window, { exact: true })).toBeVisible();
+    await expect
+      .element(
+        card.getByText((0).toLocaleString(language, { minimumFractionDigits: 1 }), { exact: true }),
+      )
+      .toBeVisible();
+  }
+  await act(() => i18n.changeLanguage("en"));
+});
+
+test("SSE rejects missing, malformed and inconsistent QPS metrics", async () => {
+  await renderConsole();
+  await expect.poll(() => MockEventSource.instances.length).toBeGreaterThan(0);
+  const metrics: unknown[] = [
+    undefined,
+    null,
+    {},
+    { windowSeconds: 1, completedQps: 0, successQps: 0 },
+    { windowSeconds: 5, completedQps: -1, successQps: 0 },
+    { windowSeconds: 5, completedQps: 1, successQps: -1 },
+    { windowSeconds: 5, completedQps: 1, successQps: 2 },
+    { windowSeconds: 5, completedQps: "1", successQps: 0 },
+    { windowSeconds: 5, completedQps: 1, successQps: "0" },
+    { windowSeconds: 5, completedQps: Infinity, successQps: 0 },
+    { windowSeconds: 5, completedQps: 1, successQps: NaN },
+  ];
+  for (const invalid of metrics) {
+    await act(() => stream().send("state", clusterState()));
+    const previous = useCluster.getState().state;
+    await act(() => stream().send("state", { ...clusterState(), metrics: invalid }));
+    expect(useCluster.getState().state).toBe(previous);
+    expect(useCluster.getState().connection).toBe("reconnecting");
+  }
+  // JSON can represent an overflowing number even though it has no Infinity literal.
+  await act(() => stream().send("state", clusterState()));
+  const previous = useCluster.getState().state;
+  await act(() => {
+    const data = JSON.stringify(clusterState()).replace('"completedQps":0', '"completedQps":1e400');
+    stream().dispatchEvent(new MessageEvent("state", { data }));
+  });
+  expect(useCluster.getState().state).toBe(previous);
+  expect(useCluster.getState().connection).toBe("reconnecting");
 });

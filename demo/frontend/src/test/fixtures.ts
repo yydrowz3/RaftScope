@@ -2,6 +2,7 @@ import type { ClusterEvent, ClusterState, NodeId } from "@/types/api";
 export function clusterState(clusterId = "test-cluster"): ClusterState {
   return {
     clusterId,
+    metrics: { windowSeconds: 5, completedQps: 0, successQps: 0 },
     nodes: Array.from({ length: 5 }, (_, id): NodeId => id).map((id) => ({
       id,
       instanceId: `instance-${id}`,

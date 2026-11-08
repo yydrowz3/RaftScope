@@ -143,8 +143,15 @@ export interface ScenarioState {
   reason: string | null;
 }
 
+export interface KVMetrics {
+  windowSeconds: number;
+  completedQps: number;
+  successQps: number;
+}
+
 export interface ClusterState {
   clusterId: string;
+  metrics: KVMetrics;
   nodes: NodeState[];
   network: NetworkState;
   recentOperations: RecentOperation[];

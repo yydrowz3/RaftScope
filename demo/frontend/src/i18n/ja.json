@@ -1,4 +1,8 @@
 {
+  "Completed QPS": "完了 QPS",
+  "Successful QPS": "成功 QPS",
+  "Last {{seconds}} seconds": "直近 {{seconds}} 秒",
+  "Stale data": "古いデータ",
   "Connection lost. Check your network and try again.": "接続が切れました。ネットワークを確認して再試行してください。",
   "The response was incomplete. Verify the result on the server.": "応答を完全に読み取れませんでした。サーバーの結果を確認してください。",
   "Request incomplete. Please try again later.": "リクエストが完了しませんでした。後でもう一度お試しください。",

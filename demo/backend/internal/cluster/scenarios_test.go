@@ -64,6 +64,9 @@ func TestElectionAndFailoverScenarios(t *testing.T) {
 			if result.StepMessage == nil || result.StepMessage.Key != "backend.step.completed" {
 				t.Fatal("missing completed message", result)
 			}
+			if got := c.State().Metrics; got.WindowSeconds != 5 || got.CompletedQPS == 0 || got.SuccessQPS == 0 {
+				t.Fatal("scenario completions missing from metrics", got)
+			}
 			key, version, value := "demo-election", uint64(1), "Raft 达成共识"
 			if id == api.LeaderFailover {
 				key, version, value = "demo-failover", 2, "故障后"
@@ -121,6 +124,9 @@ func TestScenarioOwnershipCancelAndReset(t *testing.T) {
 	}
 	if out := e.Execute(context.Background(), kv.Command{Operation: kv.Get, Key: "x"}); out.Result.Code != cluster.ScenarioBusy {
 		t.Fatal(out)
+	}
+	if got := c.State().Metrics; got.CompletedQPS != 0 || got.SuccessQPS != 0 {
+		t.Fatal("scenario ownership rejection counted as a completion", got)
 	}
 	if err := c.StopNode(0); !errors.Is(err, cluster.ErrScenarioBusy) {
 		t.Fatal(err)
