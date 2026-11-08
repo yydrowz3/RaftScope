@@ -3,12 +3,15 @@ package main
 import (
 	"context"
 	"errors"
-	"log/slog"
+	"fmt"
 	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
 	"time"
+
+	"github.com/gin-gonic/gin"
+	"go.uber.org/zap"
 
 	"kvserver-demo/internal/cluster"
 	"kvserver-demo/internal/config"
@@ -17,14 +20,34 @@ import (
 )
 
 func main() {
-	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
-	if err := run(logger); err != nil {
-		logger.Error("server stopped", "error", err)
+	gin.SetMode(gin.ReleaseMode)
+	cfg := productionLogConfig()
+	logger, err := cfg.Build()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "initialize logger:", err)
 		os.Exit(1)
+	}
+	exitCode := 0
+	if err := run(logger); err != nil {
+		logger.Error("server stopped", zap.Error(err))
+		exitCode = 1
+	}
+	// stdout may be a terminal or pipe that does not support Sync.
+	_ = logger.Sync()
+	if exitCode != 0 {
+		os.Exit(exitCode)
 	}
 }
 
-func run(logger *slog.Logger) error {
+func productionLogConfig() zap.Config {
+	cfg := zap.NewProductionConfig()
+	cfg.OutputPaths = []string{"stdout"}
+	// Every request and control operation must retain its audit record.
+	cfg.Sampling = nil
+	return cfg
+}
+
+func run(logger *zap.Logger) error {
 	cfg, err := config.LoadEnvironment(".env")
 	if err != nil {
 		return err
@@ -58,7 +81,7 @@ func run(logger *slog.Logger) error {
 	}
 	done := make(chan error, 1)
 	go func() { done <- server.ListenAndServe() }()
-	logger.Info("starting HTTP server", "address", cfg.Address)
+	logger.Info("starting HTTP server", zap.String("address", cfg.Address))
 	select {
 	case err = <-done:
 	case <-ctx.Done():
@@ -73,7 +96,7 @@ func run(logger *slog.Logger) error {
 		handler.Close()
 		connections, _ := observer.Counts()
 		stats := business.Stats()
-		logger.Info("shutdown complete", "requests", handler.ActiveRequests(), "subscriptions", connections, "clusterRequests", stats.ActiveRequests, "scenarioTasks", stats.ScenarioTasks)
+		logger.Info("shutdown complete", zap.Int("requests", handler.ActiveRequests()), zap.Int("subscriptions", connections), zap.Int("clusterRequests", stats.ActiveRequests), zap.Int("scenarioTasks", stats.ScenarioTasks))
 		err = <-done
 	}
 	if errors.Is(err, http.ErrServerClosed) {

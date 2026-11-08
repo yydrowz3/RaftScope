@@ -6,13 +6,15 @@ import (
 	"context"
 	"encoding/json"
 	"io"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"go.uber.org/zap"
+	"go.uber.org/zap/zapcore"
 
 	"kvserver-demo/internal/admission"
 	"kvserver-demo/internal/api"
@@ -38,10 +40,17 @@ func (b *blockedBusiness) StopNode(core.NodeID) error      { return nil }
 func (b *blockedBusiness) SetLinks(transport.Matrix) error { return nil }
 func (b *blockedBusiness) Reset() (string, error)          { return "blocked", nil }
 
+func testJSONLogger(output io.Writer) *zap.Logger {
+	return zap.New(zapcore.NewCore(
+		zapcore.NewJSONEncoder(zap.NewProductionEncoderConfig()),
+		zapcore.AddSync(output), zap.InfoLevel),
+		zap.AddCaller(), zap.AddStacktrace(zap.ErrorLevel))
+}
+
 func TestHTTPBodyLimitsAndSanitizedLogs(t *testing.T) {
 	s, cookie, _ := apiFixture(t, cluster.Config{Seed: 716})
 	var output bytes.Buffer
-	s.logger = slog.New(slog.NewJSONHandler(&output, nil))
+	s.logger = testJSONLogger(&output)
 	oversized := `{"key":"a","value":"` + strings.Repeat("x", 8192) + `","version":"0"}`
 	expectCode(t, request(s, "PUT", "/api/kv", oversized, cookie, "http://demo.test"), 400, api.InvalidArgument)
 	expectCode(t, request(s, "PUT", "/api/kv", "{\"key\":\"\xff\",\"value\":\"v\",\"version\":\"0\"}", cookie, "http://demo.test"), 400, api.InvalidArgument)
@@ -62,9 +71,21 @@ func TestHTTPBodyLimitsAndSanitizedLogs(t *testing.T) {
 		if json.Unmarshal(scanner.Bytes(), &row) != nil || row["requestId"] == "" || row["clusterId"] == "" || row["code"] == nil {
 			t.Fatal(scanner.Text())
 		}
+		if ts, ok := row["ts"].(float64); !ok || ts <= 0 || row["level"] != "info" || row["msg"] == "" || row["caller"] == nil {
+			t.Fatalf("invalid production log: %s", scanner.Text())
+		}
+		if row["msg"] == "HTTP request" {
+			duration, ok := row["durationMs"].(float64)
+			if !ok || duration < 0 || duration != float64(int64(duration)) || row["status"] == nil {
+				t.Fatalf("invalid request metadata: %s", scanner.Text())
+			}
+		}
 		if row["msg"] == "cluster control" {
 			foundControl = true
 		}
+	}
+	if err := scanner.Err(); err != nil {
+		t.Fatal(err)
 	}
 	if !foundControl {
 		t.Fatal("missing control audit")

@@ -8,6 +8,14 @@
 
 前端从服务端节点集合生成圆周拓扑、全部 10 条无向链路、控制和筛选。节点 ID 为数字；SSE 校验连续 ID、匹配尺寸的布尔对称矩阵和 true 对角线，事件校验当前集群成员。时间线复用未变化的事件行，避免密集 SSE 或历史回放反复重建全部 500 行，保留原有顺序、去重、缓存裁剪与滚动行为。
 
+## HTTP 入口与 Gin
+
+演示 HTTP 层使用 Gin v1.12.0，gin.New 创建引擎，公开路由和管理员路由组共用请求日志及生命周期中间件，管理员组额外执行会话和 Origin 校验。API 处理器接收 Gin Context，业务调用继续使用 Request.Context()，不将可复用的 Gin Context 传入后台任务。请求与集群标识、结果码保存在请求 Context 中，JSON 审计日志记录匹配的路由模板。
+
+请求体统一限制为 8 KiB，严格 JSON 解码仍由标准库实现，拒绝非法 UTF-8、未知字段与多个 JSON 值。Gin 禁用代理信任，登录 IP 仅由 auth.Manager 按 TRUSTED_PROXY_CIDRS 解析。GET 与 HEAD 显式注册，错误方法返回 405/Allow；自动尾斜线与大小写重定向关闭。NoRoute 转交可选 StaticHandler 前恢复正常初始状态，由静态处理器决定响应，未知 API 不回退首页。
+
+外层保留 http.Server 的连接超时与 Shutdown，服务端关闭标志和请求登记由同一锁保护。关闭先阻止新请求并取消进行中的请求及 SSE，等待清理与审计日志结束。SSE 保留原始帧编码，http.ResponseController 经 Gin Writer 的 Unwrap 链向底层连接设置 2 秒写入期限并逐帧刷新。业务准入、观察订阅和集群生命周期的所有权不变。
+
 ## 依赖与数据流
 
 `kvserver-demo` 与课程模块独立。Raft 和 RSM/KV 的算法来源分别是仓库 `src/raft1` 与 `src/kvraft1`；演示包通过 core 接口和标准库 gob 通信，没有课程测试代理、daemon、labrpc 或 replace 依赖。
@@ -104,7 +112,7 @@ SSE 首先发送 state 和保留历史，随后接收每 200ms 的状态/事件�
 
 `Server.Resources()` 汇总会话、IP 桶、SSE、事件、KV 在途与展示缓存计数，用于资源和生命周期检查。
 
-结构化 stdout 记录服务端生成的 requestId、clusterId、固定路由、结果码、状态与耗时；控制日志记录已校验节点 ID。KV 成功响应、历史与日志使用同一个业务 requestId。日志不含密码、Cookie、完整 KV 值或查询字符串。
+应用日志使用 Zap v1.28.0，通过显式注入的 `*zap.Logger` 记录带类型的字段；未注入时使用 `zap.NewNop()`。生产入口以 NewProductionConfig 构建 JSON logger，输出到 stdout 并禁用采样，保留每次请求与控制操作；`ts` 为 Unix 秒数时间戳，`level` 为小写，`msg` 为消息，默认记录 caller，Error 及以上级别附带 stacktrace。退出前调用 Sync，stdout 不支持同步不改变退出码。结构化 stdout 记录服务端生成的 requestId、clusterId、固定路由、结果码、状态与整数毫秒 durationMs；控制日志记录已校验节点 ID。KV 成功响应、历史与日志使用同一个业务 requestId。日志不含密码、Cookie、完整 KV 值或查询字符串。
 
 SIGTERM 先关闭 HTTP 业务准入并取消全部请求 context，关闭共用 KV Gate 和 Hub，结束 SSE 与采集任务，再关闭集群以等待算法/RSM/RPC 退出；HTTP Shutdown 使用整体 10 秒截止时间，超期强制关闭连接。成功退出记录请求、订阅与集群请求计数为零。观测连接不依赖永久写超时；取消时最多等待正在进行的单次流写入。健康检查在分区/无多数派时仍成功。
 

@@ -3,7 +3,8 @@ package httpapi
 import (
 	"context"
 	"errors"
-	"net/http"
+
+	"github.com/gin-gonic/gin"
 
 	"kvserver-demo/internal/api"
 	"kvserver-demo/internal/cluster"
@@ -14,51 +15,51 @@ type scenarioController interface {
 	CancelScenario(context.Context) (api.ScenarioState, error)
 }
 
-func (s *Server) startScenario(w http.ResponseWriter, r *http.Request) {
+func (s *Server) startScenario(c *gin.Context) {
 	var body struct {
 		ID *api.ScenarioID `json:"id"`
 	}
-	if !decode(w, r, &body) {
+	if !decode(c, &body) {
 		return
 	}
 	if body.ID == nil {
-		writeError(w, api.InvalidArgument)
+		writeError(c, api.InvalidArgument)
 		return
 	}
 	runner, ok := s.cluster.(scenarioController)
 	if !ok {
-		writeError(w, api.InvalidArgument)
+		writeError(c, api.InvalidArgument)
 		return
 	}
 	state, err := runner.StartScenario(*body.ID, s.KV)
 	if err != nil {
 		if errors.Is(err, cluster.ErrScenarioBusy) {
-			writeError(w, api.ScenarioBusy)
+			writeError(c, api.ScenarioBusy)
 		} else if errors.Is(err, cluster.ErrInvalidScenario) {
-			writeError(w, api.InvalidArgument)
+			writeError(c, api.InvalidArgument)
 		} else {
-			writeError(w, api.Timeout)
+			writeError(c, api.Timeout)
 		}
 		return
 	}
 	if s.observer != nil {
 		s.observer.Refresh()
 	}
-	writeJSON(w, 200, state)
+	writeJSON(c, 200, state)
 }
-func (s *Server) cancelScenario(w http.ResponseWriter, r *http.Request) {
+func (s *Server) cancelScenario(c *gin.Context) {
 	runner, ok := s.cluster.(scenarioController)
 	if !ok {
-		writeError(w, api.InvalidArgument)
+		writeError(c, api.InvalidArgument)
 		return
 	}
-	state, err := runner.CancelScenario(r.Context())
+	state, err := runner.CancelScenario(c.Request.Context())
 	if err != nil {
-		writeError(w, api.Timeout)
+		writeError(c, api.Timeout)
 		return
 	}
 	if s.observer != nil {
 		s.observer.Refresh()
 	}
-	writeJSON(w, 200, state)
+	writeJSON(c, 200, state)
 }

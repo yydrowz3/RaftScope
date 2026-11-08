@@ -7,11 +7,13 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"io"
-	"log/slog"
 	"net/http"
 	"sync"
 	"time"
 	"unicode/utf8"
+
+	"github.com/gin-gonic/gin"
+	"go.uber.org/zap"
 
 	"kvserver-demo/internal/admission"
 	"kvserver-demo/internal/api"
@@ -24,17 +26,17 @@ type Options struct {
 	Observer *observe.Hub
 	Cluster  Business
 	KV       *admission.Executor
-	Logger   *slog.Logger
+	Logger   *zap.Logger
 	Static   http.Handler
 }
 type Server struct {
-	mux      *http.ServeMux
+	router   *gin.Engine
 	auth     *auth.Manager
 	observer *observe.Hub
 	cluster  Business
 	control  chan struct{}
 	KV       *admission.Executor
-	logger   *slog.Logger
+	logger   *zap.Logger
 	ctx      context.Context
 	cancel   context.CancelFunc
 	mu       sync.Mutex
@@ -49,7 +51,7 @@ func NewHandler(options ...Options) *Server {
 	if len(options) > 0 {
 		opts = options[0]
 	}
-	s := &Server{mux: http.NewServeMux(), auth: auth.New(opts.Auth), observer: opts.Observer, cluster: opts.Cluster, control: make(chan struct{}, 1)}
+	s := &Server{router: gin.New(), auth: auth.New(opts.Auth), observer: opts.Observer, cluster: opts.Cluster, control: make(chan struct{}, 1)}
 	s.ctx, s.cancel = context.WithCancel(context.Background())
 	s.done = make(chan struct{})
 	s.KV = opts.KV
@@ -58,85 +60,147 @@ func NewHandler(options ...Options) *Server {
 	}
 	s.logger = opts.Logger
 	if s.logger == nil {
-		s.logger = slog.New(slog.NewJSONHandler(io.Discard, nil))
+		s.logger = zap.NewNop()
 	}
-	s.mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, api.HealthResponse{Status: "ok"}) })
-	if s.observer != nil {
-		s.mux.HandleFunc("GET /api/state", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, s.observer.State()) })
-		s.mux.HandleFunc("GET /api/events", s.events)
-	}
-	s.mux.HandleFunc("GET /api/auth/session", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, s.auth.Session(r)) })
-	s.mux.HandleFunc("POST /api/auth/login", s.login)
-	s.mux.Handle("POST /api/auth/logout", s.admin(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		s.auth.Logout(w, r)
-		writeJSON(w, 200, s.auth.Session(r))
-	})))
-	s.mux.Handle("POST /api/scenarios", s.admin(http.HandlerFunc(s.startScenario)))
-	s.mux.Handle("DELETE /api/scenarios/current", s.admin(http.HandlerFunc(s.cancelScenario)))
-	if s.cluster != nil {
-		s.mux.Handle("GET /api/kv", s.admin(http.HandlerFunc(s.get)))
-		s.mux.Handle("PUT /api/kv", s.admin(http.HandlerFunc(s.put)))
-		s.mux.Handle("POST /api/nodes/{id}/start", s.admin(http.HandlerFunc(s.nodeControl)))
-		s.mux.Handle("POST /api/nodes/{id}/stop", s.admin(http.HandlerFunc(s.nodeControl)))
-		s.mux.Handle("PUT /api/network", s.admin(http.HandlerFunc(s.network)))
-		s.mux.Handle("POST /api/cluster/reset", s.admin(http.HandlerFunc(s.reset)))
-	} else {
-		for _, pattern := range []string{"GET /api/kv", "PUT /api/kv", "POST /api/nodes/{id}/start", "POST /api/nodes/{id}/stop", "PUT /api/network", "POST /api/cluster/reset"} {
-			s.mux.Handle(pattern, s.admin(http.NotFoundHandler()))
-		}
-	}
-	if opts.Static != nil {
-		s.mux.Handle("/", opts.Static)
-	}
+	s.router.RedirectTrailingSlash = false
+	s.router.RedirectFixedPath = false
+	s.router.HandleMethodNotAllowed = true
+	// auth.Manager owns the configured proxy chain and login IP limits.
+	_ = s.router.SetTrustedProxies(nil)
+	s.router.Use(s.requestLog, s.requestContext)
+	s.routes(opts.Static)
 	return s
 }
+
+func (s *Server) routes(static http.Handler) {
+	public := s.router.Group("")
+	get := func(group *gin.RouterGroup, path string, handler gin.HandlerFunc) {
+		group.GET(path, handler)
+		group.HEAD(path, handler)
+	}
+	get(public, "/healthz", func(c *gin.Context) { writeJSON(c, 200, api.HealthResponse{Status: "ok"}) })
+	if s.observer != nil {
+		get(public, "/api/state", func(c *gin.Context) { writeJSON(c, 200, s.observer.State()) })
+		get(public, "/api/events", s.events)
+	}
+	get(public, "/api/auth/session", func(c *gin.Context) { writeJSON(c, 200, s.auth.Session(c.Request)) })
+	public.POST("/api/auth/login", s.login)
+
+	admin := s.router.Group("/api", s.admin)
+	admin.POST("/auth/logout", func(c *gin.Context) {
+		s.auth.Logout(c.Writer, c.Request)
+		writeJSON(c, 200, s.auth.Session(c.Request))
+	})
+	admin.POST("/scenarios", s.startScenario)
+	admin.DELETE("/scenarios/current", s.cancelScenario)
+	for _, route := range []struct {
+		method, path string
+		handler      gin.HandlerFunc
+	}{
+		{http.MethodGet, "/kv", s.get},
+		{http.MethodPut, "/kv", s.put},
+		{http.MethodPost, "/nodes/:id/start", s.nodeControl},
+		{http.MethodPost, "/nodes/:id/stop", s.nodeControl},
+		{http.MethodPut, "/network", s.network},
+		{http.MethodPost, "/cluster/reset", s.reset},
+	} {
+		handler := route.handler
+		if s.cluster == nil {
+			handler = notFound
+		}
+		if route.method == http.MethodGet {
+			get(admin, route.path, handler)
+		} else {
+			admin.Handle(route.method, route.path, handler)
+		}
+	}
+	s.router.NoMethod(func(c *gin.Context) {
+		// Gin supplies Allow from the registered methods.
+		http.Error(c.Writer, "Method Not Allowed", http.StatusMethodNotAllowed)
+	})
+	s.router.NoRoute(func(c *gin.Context) {
+		if static == nil {
+			notFound(c)
+			return
+		}
+		// NoRoute starts with 404; let the static handler choose its status.
+		c.Status(http.StatusOK)
+		static.ServeHTTP(c.Writer, c.Request)
+	})
+}
+
+func notFound(c *gin.Context) { http.NotFound(c.Writer, c.Request) }
+
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	s.router.ServeHTTP(w, r)
+}
+
+const (
+	requestIDKey = "httpapi.requestId"
+	clusterIDKey = "httpapi.clusterId"
+	resultKey    = "httpapi.result"
+)
+
+func (s *Server) requestLog(c *gin.Context) {
 	start := time.Now()
 	admitted := false
-	record := &responseLog{ResponseWriter: w, requestID: rand.Text(), result: "OK"}
-	record.Header().Set("X-Request-ID", record.requestID)
+	c.Set(requestIDKey, rand.Text())
+	c.Set(resultKey, "OK")
+	c.Header("X-Request-ID", c.GetString(requestIDKey))
 	defer func() {
 		if admitted {
 			defer s.requests.Done()
 		}
-		if record.clusterID == "" && s.observer != nil {
-			record.clusterID = s.observer.ClusterID()
+		clusterID := c.GetString(clusterIDKey)
+		if clusterID == "" && s.observer != nil {
+			clusterID = s.observer.ClusterID()
 		}
-		s.logger.Info("HTTP request", "requestId", record.requestID, "clusterId", record.clusterID, "route", r.Pattern, "method", r.Method, "code", record.result, "status", record.status, "durationMs", time.Since(start).Milliseconds())
+		s.logger.Info("HTTP request",
+			zap.String("requestId", c.GetString(requestIDKey)),
+			zap.String("clusterId", clusterID),
+			zap.String("route", c.FullPath()),
+			zap.String("method", c.Request.Method),
+			zap.String("code", c.GetString(resultKey)),
+			zap.Int("status", c.Writer.Status()),
+			zap.Int64("durationMs", time.Since(start).Milliseconds()))
 	}()
 	s.mu.Lock()
 	if s.closing {
 		s.mu.Unlock()
-		writeError(record, api.Timeout)
+		writeError(c, api.Timeout)
 		return
 	}
 	s.requests.Add(1)
 	admitted = true
 	s.mu.Unlock()
-	ctx, cancel := context.WithCancel(r.Context())
+	c.Next()
+}
+
+func (s *Server) requestContext(c *gin.Context) {
+	ctx, cancel := context.WithCancel(c.Request.Context())
 	stop := context.AfterFunc(s.ctx, cancel)
 	defer func() { stop(); cancel() }()
 	if s.ctx.Err() != nil {
 		cancel()
 	}
-	if r.URL.Path != "/api/events" {
+	if c.Request.URL.Path != "/api/events" {
 		var bounded context.CancelFunc
 		ctx, bounded = context.WithTimeout(ctx, 5*time.Second)
 		defer bounded()
 	}
-	r = r.WithContext(ctx)
-	r.Body = http.MaxBytesReader(record, r.Body, 8*1024)
-	data, err := io.ReadAll(r.Body)
-	if err != nil || r.ContentLength > 8*1024 {
-		writeError(record, api.InvalidArgument)
+	c.Request = c.Request.WithContext(ctx)
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 8*1024)
+	data, err := io.ReadAll(c.Request.Body)
+	if err != nil || c.Request.ContentLength > 8*1024 {
+		writeError(c, api.InvalidArgument)
 		return
 	}
 	if ctx.Err() != nil {
-		writeError(record, api.Timeout)
+		writeError(c, api.Timeout)
 		return
 	}
-	r.Body = io.NopCloser(bytes.NewReader(data))
-	s.mux.ServeHTTP(record, r)
+	c.Request.Body = io.NopCloser(bytes.NewReader(data))
+	c.Next()
 }
 
 // BeginShutdown prevents admission before cancellation, then retires streams.
@@ -168,43 +232,21 @@ func (s *Server) ActiveRequests() int {
 	return s.KV.Active()
 }
 
-type responseLog struct {
-	http.ResponseWriter
-	requestID, clusterID, result string
-	status                       int
+func metadata(c *gin.Context, requestID, clusterID string) {
+	c.Set(requestIDKey, requestID)
+	c.Set(clusterIDKey, clusterID)
+	c.Header("X-Request-ID", requestID)
 }
-
-func (w *responseLog) Unwrap() http.ResponseWriter { return w.ResponseWriter }
-func (w *responseLog) WriteHeader(status int) {
-	if w.status == 0 {
-		w.status = status
-		w.ResponseWriter.WriteHeader(status)
+func writeJSON(c *gin.Context, status int, value any) {
+	if e, ok := value.(api.Error); ok {
+		c.Set(resultKey, string(e.Code))
 	}
+	c.Header("Content-Type", "application/json")
+	c.Status(status)
+	_ = json.NewEncoder(c.Writer).Encode(value)
 }
-func (w *responseLog) Write(data []byte) (int, error) {
-	if w.status == 0 {
-		w.WriteHeader(200)
-	}
-	return w.ResponseWriter.Write(data)
-}
-func metadata(w http.ResponseWriter, requestID, clusterID string) {
-	if record, ok := w.(*responseLog); ok {
-		record.requestID = requestID
-		record.clusterID = clusterID
-		record.Header().Set("X-Request-ID", requestID)
-	}
-}
-func writeJSON(w http.ResponseWriter, status int, value any) {
-	if record, ok := w.(*responseLog); ok {
-		if e, ok := value.(api.Error); ok {
-			record.result = string(e.Code)
-		}
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(value)
-}
-func writeError(w http.ResponseWriter, code api.ErrorCode) {
+func writeError(c *gin.Context, code api.ErrorCode) {
+	c.Abort()
 	status := http.StatusConflict
 	message := "请求未完成"
 	switch code {
@@ -237,74 +279,72 @@ func writeError(w http.ResponseWriter, code api.ErrorCode) {
 		status = 504
 		message = "写入结果未知，请重新读取核对"
 	}
-	writeJSON(w, status, api.Error{Code: code, Message: message})
+	writeJSON(c, status, api.Error{Code: code, Message: message})
 }
-func decode(w http.ResponseWriter, r *http.Request, v any) bool {
-	r.Body = http.MaxBytesReader(w, r.Body, 8*1024)
-	data, err := io.ReadAll(r.Body)
+func decode(c *gin.Context, v any) bool {
+	data, err := io.ReadAll(c.Request.Body)
 	if err != nil || !utf8.Valid(data) {
-		writeError(w, api.InvalidArgument)
+		writeError(c, api.InvalidArgument)
 		return false
 	}
 	d := json.NewDecoder(bytes.NewReader(data))
 	d.DisallowUnknownFields()
 	if err := d.Decode(v); err != nil {
-		writeError(w, api.InvalidArgument)
+		writeError(c, api.InvalidArgument)
 		return false
 	}
 	if err := d.Decode(new(any)); err != io.EOF {
-		writeError(w, api.InvalidArgument)
+		writeError(c, api.InvalidArgument)
 		return false
 	}
 	return true
 }
-func (s *Server) login(w http.ResponseWriter, r *http.Request) {
+func (s *Server) login(c *gin.Context) {
+	r := c.Request
 	if !s.auth.Session(r).AdminConfigured {
-		writeError(w, api.AdminUnavailable)
+		writeError(c, api.AdminUnavailable)
 		return
 	}
 	if !s.auth.SameOrigin(r) {
-		writeError(w, api.Unauthorized)
+		writeError(c, api.Unauthorized)
 		return
 	}
 	var req struct {
 		Password *string `json:"password"`
 	}
-	if !decode(w, r, &req) {
+	if !decode(c, &req) {
 		return
 	}
 	if req.Password == nil {
-		writeError(w, api.InvalidArgument)
+		writeError(c, api.InvalidArgument)
 		return
 	}
-	if code := s.auth.Login(w, r, *req.Password); code != "" {
-		writeError(w, code)
+	if code := s.auth.Login(c.Writer, r, *req.Password); code != "" {
+		writeError(c, code)
 		return
 	}
 	// Query using the issued cookie without exposing its value in a JSON response.
 	r.Header.Del("Cookie")
-	for _, c := range w.Header().Values("Set-Cookie") {
-		h := http.Header{"Set-Cookie": []string{c}}
+	for _, value := range c.Writer.Header().Values("Set-Cookie") {
+		h := http.Header{"Set-Cookie": []string{value}}
 		response := http.Response{Header: h}
 		for _, cookie := range response.Cookies() {
 			r.AddCookie(cookie)
 		}
 	}
-	writeJSON(w, 200, s.auth.Session(r))
+	writeJSON(c, 200, s.auth.Session(r))
 }
-func (s *Server) admin(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		session := s.auth.Session(r)
-		if !session.AdminConfigured {
-			writeError(w, api.AdminUnavailable)
-			return
-		}
-		if !session.Authenticated || (r.Method != "GET" && !s.auth.SameOrigin(r)) {
-			writeError(w, api.Unauthorized)
-			return
-		}
-		next.ServeHTTP(w, r)
-	})
+func (s *Server) admin(c *gin.Context) {
+	session := s.auth.Session(c.Request)
+	if !session.AdminConfigured {
+		writeError(c, api.AdminUnavailable)
+		return
+	}
+	if !session.Authenticated || (c.Request.Method != http.MethodGet && !s.auth.SameOrigin(c.Request)) {
+		writeError(c, api.Unauthorized)
+		return
+	}
+	c.Next()
 }
 
 // Resources exposes bounded caches and active budgets for lifecycle checks.

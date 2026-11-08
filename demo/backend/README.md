@@ -1,6 +1,6 @@
 # 演示后端
 
-独立模块 `kvserver-demo`，使用 Go 1.27.3；不依赖课程模块。
+独立模块 `kvserver-demo`，使用 Go 1.27.3 和 Gin v1.12.0；不依赖课程模块。
 启动命令与健康检查见[工程 README](../README.md)，外部接口见[API 契约](../docs/api.md)。
 
 ## 本地配置
@@ -154,11 +154,17 @@ go mod verify
 
 ## HTTP、SSE 与共享操作额度
 
+HTTP 层通过 `gin.New()` 注册公开路由与管理员路由组，处理器使用 `*gin.Context`，鉴权为路由组中间件。全局中间件管理请求登记、关闭拒绝、取消/期限、8 KiB 请求体限制和 JSON 审计日志；请求标识、集群标识及结果码存入 Gin Context，路由日志使用模板路径。入口仍使用 `http.Server` 管理连接与优雅退出，生产入口设置 Gin release 模式，使用 Zap v1.28.0 而不启用 Gin 默认访问日志。`httpapi.Options.Logger` 接收 `*zap.Logger`，未注入时使用静默的 `zap.NewNop()`。
+
+JSON 编解码继续使用标准库，严格拒绝非法 UTF-8、未知字段及尾随 JSON，保留原有响应格式与错误码。GET 显式注册对应 HEAD；405 返回 Allow，未知路径返回 404，禁用自动尾斜线与大小写修正重定向。客户端 IP 和信任代理链仍由 auth.Manager 解析，Gin 不信任转发代理。静态页面由 NoRoute 转交 StaticHandler，保留资源检查与 SPA 回退。
+
+SSE 通过 Gin Writer 发送既有事件帧，由 `http.ResponseController` 沿 Writer 的 Unwrap 链设置逐帧写入期限并刷新；继续监听请求 context 的断连与退出取消，不改变事件编码。
+
 运行 `go run ./cmd/demo` 后，访客可使用 `/api/state`、`/api/events` 与 `/api/auth/session`。管理员登录后可操作 KV、节点、网络与重置；四个预设演示已实现，启动和取消均需管理员。所有请求体上限 8 KiB。`internal/admission.Executor` 为 HTTP 和演示共用的入口，通过 `httpapi.Options.KV` 注入，或复用构造后 `Server.KV`；每秒 5 次、突发 10 次、最多 16 在途。不得为演示另外创建额度或直接调用 Cluster.Execute 绕过准入。
 
 状态每 200ms 采集；SSE 首帧包含完整 state，历史最多 500 条、连接最多 20 个、每连接队列 8 批次，慢写期限 2 秒，15 秒心跳。reset 会清空旧事件并结束旧订阅，客户端重连获取新代完整状态。正式 Get/Put 走 Raft，展示接口读取不追加日志。
 
-stdout 输出 JSON 审计日志，包含 requestId、clusterId、结果与耗时，不包含凭据或完整值。SIGTERM 先拒绝新操作、取消请求和 SSE，再关闭集群，HTTP 退出期限 10 秒。进程重启清空全部数据与会话。
+stdout 输出 Zap production 格式的 JSON 审计日志：`ts` 为 Unix 秒数时间戳，`level` 为小写，`msg` 为消息，`caller` 为调用位置；Error 及以上级别附带 `stacktrace`。关闭日志采样以保留每次请求和控制操作，业务字段仍包含 requestId、clusterId、结果与整数毫秒 durationMs，不包含凭据或完整值。正常退出和异常退出前均调用 Sync，stdout 不支持同步时不改变退出码。SIGTERM 先拒绝新操作、取消请求和 SSE，再关闭集群，HTTP 退出期限 10 秒。进程重启清空全部数据与会话。
 
 ```bash
 go test -race -timeout=180s ./...

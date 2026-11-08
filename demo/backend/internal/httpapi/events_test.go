@@ -4,10 +4,13 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"io"
 	"kvserver-demo/internal/core"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -123,4 +126,90 @@ func TestSSEResetAndClosure(t *testing.T) {
 		t.Fatal("missing reset", scanner.Err())
 	}
 	waitFor(t, func() bool { n, _ := h.Counts(); return n == 0 })
+}
+
+// pipeListener supplies an unbuffered connection to a real HTTP server, making
+// a client that never reads a deterministic stalled SSE socket.
+type pipeListener struct {
+	net.Listener
+	conn net.Conn
+	once sync.Once
+}
+
+func (l *pipeListener) Accept() (net.Conn, error) {
+	var first net.Conn
+	l.once.Do(func() { first = l.conn })
+	if first != nil {
+		return first, nil
+	}
+	return l.Listener.Accept()
+}
+
+type deadlineProbe struct {
+	net.Conn
+	deadlines chan time.Time
+	failures  chan error
+}
+
+func (c *deadlineProbe) SetWriteDeadline(deadline time.Time) error {
+	select {
+	case c.deadlines <- deadline:
+	default:
+	}
+	return c.Conn.SetWriteDeadline(deadline)
+}
+
+func (c *deadlineProbe) Write(data []byte) (int, error) {
+	n, err := c.Conn.Write(data)
+	if err != nil {
+		select {
+		case c.failures <- err:
+		default:
+		}
+	}
+	return n, err
+}
+
+func TestSSEStalledSocketDeadlineThroughGin(t *testing.T) {
+	business, err := cluster.New(cluster.Config{Seed: 719})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer business.Close()
+	hub := observe.New(business)
+	handler := NewHandler(Options{Observer: hub})
+	defer handler.Close()
+	serverConn, clientConn := net.Pipe()
+	defer clientConn.Close()
+	probe := &deadlineProbe{Conn: serverConn, deadlines: make(chan time.Time, 8), failures: make(chan error, 1)}
+	server := httptest.NewUnstartedServer(handler)
+	server.Listener = &pipeListener{Listener: server.Listener, conn: probe}
+	server.Start()
+	defer server.Close()
+	// Fail safely if the deadline stops reaching the actual socket.
+	defer serverConn.Close()
+	if err := clientConn.SetWriteDeadline(time.Now().Add(3 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.WriteString(clientConn, "GET /api/events HTTP/1.1\r\nHost: demo.test\r\n\r\n"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case deadline := <-probe.deadlines:
+		if remaining := time.Until(deadline); remaining <= 0 || remaining > 2*time.Second {
+			t.Fatalf("SSE write deadline remaining=%v", remaining)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("Gin writer did not forward the SSE deadline")
+	}
+	// Do not read the response. Its initial Flush must expire at the socket.
+	select {
+	case err := <-probe.failures:
+		if timeout, ok := err.(net.Error); !ok || !timeout.Timeout() {
+			t.Fatalf("stalled write error=%v; want timeout", err)
+		}
+	case <-time.After(4 * time.Second):
+		t.Fatal("stalled SSE write outlived its deadline")
+	}
+	waitFor(t, func() bool { count, _ := hub.Counts(); return count == 0 })
 }
