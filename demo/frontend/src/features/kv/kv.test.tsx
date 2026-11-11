@@ -1,3 +1,4 @@
+import { requestPath } from "@/test/helpers";
 import { act } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { admin, guest, json, mockAPI, renderConsole } from "@/test/helpers";
@@ -27,7 +28,7 @@ test("create, read, explicit version fill and conditional update preserve drafts
     original = api.fetcher.getMockImplementation()!;
   let version = "1";
   api.fetcher.mockImplementation(async (input, init) =>
-    String(input).startsWith("/api/kv") ? json(success(version)) : original(input, init),
+    requestPath(input).startsWith("/api/kv") ? json(success(version)) : original(input, init),
   );
   const screen = await loaded();
   await screen.getByLabelText("Key", { exact: true }).fill("hello");
@@ -35,8 +36,9 @@ test("create, read, explicit version fill and conditional update preserve drafts
   await screen.getByRole("button", { name: "Submit Put" }).click();
   await expect.element(screen.getByText("Put committed and applied")).toBeVisible();
   expect(
-    JSON.parse(String(api.fetcher.mock.calls.find(([url]) => String(url) === "/api/kv")?.[1]?.body))
-      .version,
+    JSON.parse(
+      String(api.fetcher.mock.calls.find(([url]) => requestPath(url) === "/api/kv")?.[1]?.body),
+    ).version,
   ).toBe("0");
   await screen.getByLabelText("Value", { exact: true }).fill("用户正在编辑的草稿");
   await screen.getByRole("button", { name: "Get consistent read" }).click();
@@ -61,7 +63,7 @@ test("create, read, explicit version fill and conditional update preserve drafts
   version = "2";
   await screen.getByRole("button", { name: "Submit Put" }).click();
   await expect.element(screen.getByText("request-2", { exact: false })).toBeVisible();
-  const request = api.fetcher.mock.calls.filter(([url]) => String(url) === "/api/kv").at(-1);
+  const request = api.fetcher.mock.calls.filter(([url]) => requestPath(url) === "/api/kv").at(-1);
   expect(JSON.parse(String(request?.[1]?.body)).version).toBe("1");
 });
 test("canonical uint64 versions and UTF-8 limits", async () => {
@@ -75,7 +77,9 @@ test("canonical uint64 versions and UTF-8 limits", async () => {
   const api = mockAPI(admin),
     original = api.fetcher.getMockImplementation()!;
   api.fetcher.mockImplementation(async (input, init) =>
-    String(input) === "/api/kv" ? json(success("18446744073709551615")) : original(input, init),
+    requestPath(input) === "/api/kv"
+      ? json(success("18446744073709551615"))
+      : original(input, init),
   );
   const screen = await loaded();
   await screen.getByLabelText("Key", { exact: true }).fill("hello");
@@ -83,8 +87,9 @@ test("canonical uint64 versions and UTF-8 limits", async () => {
   await screen.getByRole("button", { name: "Submit Put" }).click();
   await expect.element(screen.getByText("Put committed and applied")).toBeVisible();
   expect(
-    JSON.parse(String(api.fetcher.mock.calls.find(([url]) => String(url) === "/api/kv")?.[1]?.body))
-      .version,
+    JSON.parse(
+      String(api.fetcher.mock.calls.find(([url]) => requestPath(url) === "/api/kv")?.[1]?.body),
+    ).version,
   ).toBe("18446744073709551615");
   await screen.getByLabelText("Value", { exact: true }).fill("字".repeat(342));
   await expect.element(screen.getByText("Values must not exceed 1024 UTF-8 bytes")).toBeVisible();
@@ -106,7 +111,7 @@ for (const [code, label, status] of [
     const api = mockAPI(admin),
       original = api.fetcher.getMockImplementation()!;
     api.fetcher.mockImplementation(async (input, init) =>
-      String(input).startsWith("/api/kv")
+      requestPath(input).startsWith("/api/kv")
         ? json({ code, message: `服务端 ${code}` }, status)
         : original(input, init),
     );
@@ -115,7 +120,7 @@ for (const [code, label, status] of [
     await screen.getByRole("button", { name: "Submit Put" }).click();
     await expect.element(screen.getByRole("alert").getByText(label, { exact: true })).toBeVisible();
     expect(
-      api.fetcher.mock.calls.filter(([url]) => String(url).startsWith("/api/kv")),
+      api.fetcher.mock.calls.filter(([url]) => requestPath(url).startsWith("/api/kv")),
     ).toHaveLength(1);
   });
 }
@@ -123,9 +128,9 @@ test("unknown write offers a fresh read of the original key without rewriting", 
   const api = mockAPI(admin),
     original = api.fetcher.getMockImplementation()!;
   api.fetcher.mockImplementation(async (input, init) =>
-    String(input) === "/api/kv"
+    requestPath(input) === "/api/kv"
       ? json({ code: "WRITE_UNKNOWN", message: "可能已写入，请核对" }, 504)
-      : String(input).startsWith("/api/kv?")
+      : requestPath(input).startsWith("/api/kv?")
         ? json(success())
         : original(input, init),
   );
@@ -136,8 +141,10 @@ test("unknown write offers a fresh read of the original key without rewriting", 
   await screen.getByLabelText("Key", { exact: true }).fill("different-draft");
   await screen.getByRole("button", { name: "Read again to verify" }).click();
   await expect.element(screen.getByText("Get committed and applied")).toBeVisible();
-  expect(api.fetcher.mock.calls.filter(([url]) => String(url) === "/api/kv")).toHaveLength(1);
-  expect(api.fetcher.mock.calls.some(([url]) => String(url) === "/api/kv?key=hello")).toBe(true);
+  expect(api.fetcher.mock.calls.filter(([url]) => requestPath(url) === "/api/kv")).toHaveLength(1);
+  expect(api.fetcher.mock.calls.some(([url]) => requestPath(url) === "/api/kv?key=hello")).toBe(
+    true,
+  );
   await act(() => stream().send("reset", clusterState("new-cluster")));
   await expect.element(screen.getByText("Get committed and applied")).not.toBeInTheDocument();
 });
@@ -165,16 +172,16 @@ test("401 clears identity; visitors observe history without issuing reads", asyn
   await act(() => stream().send("state", state));
   await expect.element(screen.getByText("shared-key", { exact: true })).toBeVisible();
   await expect.element(screen.getByText("公开结果", { exact: true })).toBeVisible();
-  expect(api.fetcher.mock.calls.filter(([url]) => String(url).startsWith("/api/kv"))).toHaveLength(
-    1,
-  );
+  expect(
+    api.fetcher.mock.calls.filter(([url]) => requestPath(url).startsWith("/api/kv")),
+  ).toHaveLength(1);
 });
 
 test("a truncated success body preserves write uncertainty", async () => {
   const api = mockAPI(admin),
     original = api.fetcher.getMockImplementation()!;
   api.fetcher.mockImplementation(async (input, init) =>
-    String(input) === "/api/kv"
+    requestPath(input) === "/api/kv"
       ? new Response('{"version":', { status: 200 })
       : original(input, init),
   );
@@ -183,5 +190,5 @@ test("a truncated success body preserves write uncertainty", async () => {
   await screen.getByRole("button", { name: "Submit Put" }).click();
   await expect.element(screen.getByText("Write outcome unknown", { exact: true })).toBeVisible();
   await expect.element(screen.getByRole("button", { name: "Read again to verify" })).toBeVisible();
-  expect(api.fetcher.mock.calls.filter(([url]) => String(url) === "/api/kv")).toHaveLength(1);
+  expect(api.fetcher.mock.calls.filter(([url]) => requestPath(url) === "/api/kv")).toHaveLength(1);
 });

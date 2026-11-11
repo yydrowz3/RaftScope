@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
 	"net/netip"
 	"net/url"
 	"os"
@@ -60,6 +61,17 @@ func Load(getenv func(string) string) (Config, error) {
 		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" {
 			return Config{}, fmt.Errorf("PUBLIC_ORIGIN must be an http(s) origin without path")
 		}
+	}
+	cfg.Auth.SameSite = http.SameSiteStrictMode
+	switch getenv("SESSION_SAME_SITE") {
+	case "", "strict":
+	case "none":
+		if cfg.Auth.InsecureHTTP || (cfg.Auth.PublicOrigin != "" && !strings.HasPrefix(cfg.Auth.PublicOrigin, "https://")) {
+			return Config{}, fmt.Errorf("SESSION_SAME_SITE=none requires ALLOW_INSECURE_HTTP=false and HTTPS PUBLIC_ORIGIN when configured")
+		}
+		cfg.Auth.SameSite = http.SameSiteNoneMode
+	default:
+		return Config{}, fmt.Errorf("SESSION_SAME_SITE must be strict or none")
 	}
 	if proxies := getenv("TRUSTED_PROXY_CIDRS"); proxies != "" {
 		for _, value := range strings.Split(proxies, ",") {

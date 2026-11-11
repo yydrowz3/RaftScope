@@ -20,7 +20,7 @@ Lab 3/4 Raft 与 KV 可视化演示控制台的前端工程。已完成支持深
 | 静态检查与格式 | Oxlint、Oxfmt                                                 | 已配置脚本                                                                  |
 | 浏览器测试     | Vitest 5、Playwright provider、vitest-browser-react、Chromium | 已统一 Chromium Browser Mode，包含会话、SSE、拓扑、KV、日志和时间线行为测试 |
 
-`@vitest/browser-playwright` 提供组件测试环境；独立的 `@playwright/test` 固定为已安装浏览器匹配的 `1.64.1`，负责真实 Go 后端与 Vite 代理的 E2E。
+`@vitest/browser-playwright` 提供组件测试环境；独立的 `@playwright/test` 固定为已安装浏览器匹配的 `1.64.1`，负责真实 Go 后端与独立 Vite 前端的 E2E。
 
 ## 环境与启动
 
@@ -33,10 +33,12 @@ Lab 3/4 Raft 与 KV 可视化演示控制台的前端工程。已完成支持深
 ```bash
 cd demo/frontend
 pnpm install --frozen-lockfile
+cp -n .env.example .env
+# 编辑 .env，设置 VITE_API_BASE_URL=http://localhost:8080
 pnpm dev
 ```
 
-访问终端显示的 Vite 开发地址。`/api` 已代理至 `http://127.0.0.1:8080`，保留原始 Host 与 Origin，SSE 可直接流式转发。后端在 `../backend` 启动：
+访问 http://localhost:5173。浏览器直接连接 `.env` 中的后端地址，HTTP 与 SSE 共用该配置。后端切换到 `../backend` 目录后启动：
 
 ```bash
 cp -n .env.example .env
@@ -44,7 +46,9 @@ cp -n .env.example .env
 go run ./cmd/demo
 ```
 
-浏览器统一访问 Vite 地址并使用相对 `/api` URL，fetch 沿用同源 Cookie，EventSource 使用 `/api/events`。Origin 的主机与端口须与实际 Vite 地址一致（若端口变化同步配置后端 `.env` 中的 `PUBLIC_ORIGIN`）。密码由后端 dotenv 加载，不写入前端变量；真实 `.env` 已被 Git 忽略。健康检查直接访问后端 `/healthz`。控制台与四个预设演示均已接入。
+`VITE_API_BASE_URL` 必填，值为后端 http(s) origin，不包含 `/api`、其他路径、查询、片段或用户凭据；末尾 `/` 会移除。缺失、空值或非法值阻止开发启动和构建。Vite 自动加载 `.env`、`.env.local` 和对应 mode 文件，进程环境变量优先；修改后重启开发服务，生产地址变更需要重新构建。
+
+fetch 使用 `credentials: "include"`，EventSource 使用 `withCredentials: true`，统一访问 `${VITE_API_BASE_URL}/api/...`。后端 `PUBLIC_ORIGIN` 未设置或为空时允许任意前端来源；若配置则必须与前端实际 origin 一致，例如 `http://localhost:5173`。管理员登录权限不受来源开放模式影响。本地前后端统一使用 localhost，不混用 127.0.0.1。独立站点 HTTPS 部署在后端设置 `SESSION_SAME_SITE=none`，详见[分离部署](../docs/split-deployment.md)。密码只由后端 dotenv 加载，不写入前端变量；真实 `.env` 已被 Git 忽略。健康检查直接访问后端 `/healthz`。
 
 只维护 `pnpm-lock.yaml`，不要混用 npm 或 Yarn 生成其他锁文件。新增依赖使用 `pnpm add`，开发依赖使用 `pnpm add -D`，并提交更新后的 manifest 和锁文件。
 
@@ -129,7 +133,7 @@ src/
 
 ## 构建与 Render
 
-从仓库根目录执行 `make -C demo build`，使用 Node.js `20.19.2`、pnpm `12.16.1` 与 Go `1.27.3` 构建前端 dist 和无 CGO 后端二进制，由 Go 同源提供页面、API 与 SSE。前端构建执行 frozen install 和 `pnpm build`；只有实际出现 Node 兼容性错误时，再提示更新并同步版本。
+从仓库根目录执行 `make -C demo build`，使用 Node.js `20.19.2`、pnpm `12.16.1` 与 Go `1.27.3` 构建前端 dist 和无 CGO 后端二进制，Go 可同时提供页面、API 与 SSE；此时构建前将 `VITE_API_BASE_URL` 设置为 Go 服务的实际公开 origin。前端构建执行 frozen install 和 `pnpm build`；只有实际出现 Node 兼容性错误时，再提示更新并同步版本。
 
 Docker 与 CI 工作流已按用户要求取消。根目录 Blueprint、原生构建/启动脚本及[部署文档](../docs/deployment.md)已完成本地验证，交付为可部署版本，未执行 Render 上线。
 
@@ -144,7 +148,7 @@ Docker 与 CI 工作流已按用户要求取消。根目录 Blueprint、原生�
 - 正式 Get/Put 需要管理员并经过共识。版本始终保持字符串，长度按 UTF-8 字节校验。读取结果仅通过显式按钮填入版本，状态更新不覆盖草稿。WRITE_UNKNOWN 提供对原请求键重新读取的入口，不自动重写；浏览器丢失 Put 响应也保守报告结果未知。
 - 所有人可查看最近 20 条操作及带有“可能滞后”说明的调试副本。日志按全局索引对齐，以 commitIndex/lastApplied 区分阶段；每节点展示最多 100 条，快照只显示边界和覆盖范围。
 - 时间线按节点/类型筛选，节点 0 与集群事件分别处理；最多 500 条。暂停只暂停自动滚动，不暂停 SSE 或缓存裁剪。表格窄屏可键盘/触屏滚动。
-- 已用真实 Chromium 经 Vite 代理验证登录、节点停止与恢复、KV 新建/读取/版本更新/冲突及访客同步；完整 E2E 已覆盖这些流程，生产静态路由回退已在 07.2 实现并通过本地二进制验证；本地打包不再要求容器验收。四个演示已通过真实页面联调，演示执行与 UI 已完成。
+- 真实 Chromium E2E 直接连接后端，覆盖登录、节点停止与恢复、KV 新建/读取/版本更新/冲突及访客同步；完整 E2E 已覆盖这些流程，生产静态路由回退已在 07.2 实现并通过本地二进制验证；本地打包不再要求容器验收。四个演示已通过真实页面联调，演示执行与 UI 已完成。
 
 当前 Node 20.19.2 可完成构建与测试，但 Vitest 5 的默认失败报告器可能因 `Map.groupBy` 不可用而遮挡原始错误。遇到该实际兼容问题时可先使用 JSON 报告诊断：
 
@@ -166,7 +170,7 @@ pnpm test:browser --run --browser.headless --reporter=json --outputFile=/tmp/raf
 
 ## 真实端到端测试
 
-在本目录执行 `pnpm test:e2e`。配置不复用现有服务，独占 `127.0.0.1:18080`（Go 健康检查）和 `127.0.0.1:4173`（Vite），单 worker 串行操作共享集群。不要同时运行另一套 E2E。`DEMO_API_TARGET` 仅用于 Vite 服务端代理，默认后端仍为 8080，不会注入前端产物。
+在本目录执行 `pnpm test:e2e`。配置不复用现有服务，独占 `localhost:18080`（Go API）和 `localhost:4173`（Vite），单 worker 串行操作共享集群。不要同时运行另一套 E2E。测试显式注入 `VITE_API_BASE_URL=http://localhost:18080`，浏览器直连该地址；Vite 开发与预览均不提供 API 代理。
 
 每次运行随机生成临时测试密码，只传给测试 worker 与测试后端。测试通过真实登录表单获得 Cookie，不保存 storageState；trace、截图和视频均关闭，避免凭据写入报告。`test-results/` 和浏览器报告已忽略。后端与 Vite 都由 Playwright 管理，收到 SIGTERM 后退出。
 
@@ -174,6 +178,6 @@ pnpm test:browser --run --browser.headless --reporter=json --outputFile=/tmp/raf
 
 ## 独立静态部署
 
-前端可独立发布为 Render Static Site，构建命令 `bash demo/scripts/render-build.sh frontend`（仓库根目录），发布目录 `demo/frontend/dist`。它不调用 Go，也不需要管理员密码。`/api` 使用静态站点的外部 rewrite 转发，保持现有相对 fetch / EventSource 与第一方会话 Cookie，无需在 JavaScript 配置跨站鉴权。具体路由和地址配置见[分离部署](../docs/split-deployment.md)。
+前端可独立发布为 Render Static Site，构建命令 `bash demo/scripts/render-build.sh frontend`（仓库根目录），发布目录 `demo/frontend/dist`。它不调用 Go，也不需要管理员密码。构建时设置 `VITE_API_BASE_URL=https://实际后端域名`，后端选择是否用 `PUBLIC_ORIGIN` 限制来源，并配置 Cookie 策略，不需要 `/api` rewrite。具体配置见[分离部署](../docs/split-deployment.md)。
 
-`pnpm test:e2e:split` 复用真实流程用例；前端改为 localhost:4173 的已构建静态预览，后端仍为 127.0.0.1:18080 且不提供页面。预览仅重写 /about，缺失 assets 返回 404，与模板规则一致。不能与普通 E2E 同时运行，也不要在 E2E 进行时修改前端文件或启动另一套构建。
+`pnpm test:e2e:split` 复用真实流程用例；前端改为 localhost:4173 的已构建静态预览，后端仍为 localhost:18080 且不提供页面。预览仅重写 /about，缺失 assets 返回 404，与模板规则一致。不能与普通 E2E 同时运行，也不要在 E2E 进行时修改前端文件或启动另一套构建。

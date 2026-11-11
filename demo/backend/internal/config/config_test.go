@@ -1,6 +1,7 @@
 package config
 
 import (
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,10 +16,13 @@ func TestLoadEnvironment(t *testing.T) {
 		overrides map[string]string
 		port      string
 		password  string
+		origin    string
 		insecure  bool
 		invalid   bool
 	}{
-		{name: "dotenv", contents: "PORT=9090\nexport ADMIN_PASSWORD='local # password'\nALLOW_INSECURE_HTTP=true\nPUBLIC_ORIGIN=http://localhost:5173\n", port: "9090", password: "local # password", insecure: true},
+		{name: "dotenv", contents: "PORT=9090\nexport ADMIN_PASSWORD='local # password'\nALLOW_INSECURE_HTTP=true\nPUBLIC_ORIGIN=http://localhost:5173\n", port: "9090", password: "local # password", origin: "http://localhost:5173", insecure: true},
+		{name: "dotenv origin", contents: "PUBLIC_ORIGIN=https://frontend.test\n", port: "8080", origin: "https://frontend.test"},
+		{name: "empty origin overrides dotenv", contents: "PUBLIC_ORIGIN=https://frontend.test\n", overrides: map[string]string{"PUBLIC_ORIGIN": ""}, port: "8080"},
 		{name: "environment wins", contents: "PORT=9090\nADMIN_PASSWORD=file-password\n", overrides: map[string]string{"PORT": "10000", "ADMIN_PASSWORD": "process-password"}, port: "10000", password: "process-password"},
 		{name: "empty environment wins", contents: "ADMIN_PASSWORD=file-password\n", overrides: map[string]string{"ADMIN_PASSWORD": ""}, port: "8080"},
 		{name: "missing file", missing: true, overrides: map[string]string{"PORT": "10000"}, port: "10000"},
@@ -46,7 +50,7 @@ func TestLoadEnvironment(t *testing.T) {
 				}
 				return
 			}
-			if cfg.Address != "0.0.0.0:"+tt.port || cfg.Auth.Password != tt.password || cfg.Auth.InsecureHTTP != tt.insecure {
+			if cfg.Address != "0.0.0.0:"+tt.port || cfg.Auth.Password != tt.password || cfg.Auth.PublicOrigin != tt.origin || cfg.Auth.InsecureHTTP != tt.insecure {
 				t.Fatal("loaded configuration does not match expected dotenv/environment values")
 			}
 		})
@@ -62,10 +66,34 @@ func TestLoadEnvironmentUnreadableFile(t *testing.T) {
 
 func clearConfigEnvironment(t *testing.T) {
 	t.Helper()
-	for _, key := range []string{"PORT", "ADMIN_PASSWORD", "ALLOW_INSECURE_HTTP", "PUBLIC_ORIGIN", "TRUSTED_PROXY_CIDRS", "STATIC_DIR"} {
+	for _, key := range []string{"PORT", "ADMIN_PASSWORD", "ALLOW_INSECURE_HTTP", "PUBLIC_ORIGIN", "TRUSTED_PROXY_CIDRS", "STATIC_DIR", "SESSION_SAME_SITE"} {
 		t.Setenv(key, "")
 		if err := os.Unsetenv(key); err != nil {
 			t.Fatal(err)
+		}
+	}
+}
+
+func TestSessionSameSiteConfiguration(t *testing.T) {
+	for _, tc := range []struct {
+		mode, origin, insecure string
+		want                   http.SameSite
+		invalid                bool
+	}{
+		{"", "", "", http.SameSiteStrictMode, false},
+		{"strict", "http://localhost:5173", "true", http.SameSiteStrictMode, false},
+		{"none", "https://frontend.test", "false", http.SameSiteNoneMode, false},
+		{"none", "https://frontend.test", "true", 0, true},
+		{"none", "http://frontend.test", "false", 0, true},
+		{"none", "", "false", http.SameSiteNoneMode, false},
+		{"none", "", "", http.SameSiteNoneMode, false},
+		{"none", "", "true", 0, true},
+		{"lax", "https://frontend.test", "false", 0, true},
+	} {
+		values := map[string]string{"SESSION_SAME_SITE": tc.mode, "PUBLIC_ORIGIN": tc.origin, "ALLOW_INSECURE_HTTP": tc.insecure}
+		cfg, err := Load(func(key string) string { return values[key] })
+		if (err != nil) != tc.invalid || (err == nil && cfg.Auth.SameSite != tc.want) {
+			t.Fatalf("mode=%q origin=%q insecure=%q: sameSite=%v err=%v", tc.mode, tc.origin, tc.insecure, cfg.Auth.SameSite, err)
 		}
 	}
 }

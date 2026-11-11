@@ -1,3 +1,4 @@
+import { requestPath } from "@/test/helpers";
 import { act } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
@@ -75,7 +76,7 @@ test("switching languages translates cached events, errors and validation while 
   const api = mockAPI(admin),
     original = api.fetcher.getMockImplementation()!;
   api.fetcher.mockImplementation(async (input, init) =>
-    String(input) === "/api/kv"
+    requestPath(input) === "/api/kv"
       ? json({ code: "VERSION_CONFLICT", message: "服务端原文" }, 409)
       : original(input, init),
   );

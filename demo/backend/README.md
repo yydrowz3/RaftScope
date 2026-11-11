@@ -148,13 +148,13 @@ go mod verify
 
 ## 管理员会话
 
-运行时通过 `ADMIN_PASSWORD` 设置单密码，不配置时公开观察仍可用，管理接口返回 `ADMIN_UNAVAILABLE`。会话只在进程内保存（最多 256 个），绝对有效期 8 小时；Cookie 默认 Secure、HttpOnly、SameSite=Strict。仅本地 HTTP 开发时显式设置 `ALLOW_INSECURE_HTTP=true`。
+运行时通过 `ADMIN_PASSWORD` 设置单密码，不配置时公开观察仍可用，管理接口返回 `ADMIN_UNAVAILABLE`。会话只在进程内保存（最多 256 个），绝对有效期 8 小时；Cookie 默认 Secure、HttpOnly、SameSite=Strict。仅本地 HTTP 开发时显式设置 `ALLOW_INSECURE_HTTP=true`。新增 `SESSION_SAME_SITE=strict|none`，默认 strict；跨站部署使用 none，必须保持 Secure Cookie；若配置了 `PUBLIC_ORIGIN` 则必须为 HTTPS，否则启动失败。登录和注销使用相同 Cookie 属性。
 
-变更请求必须携带匹配的 Origin。TLS 在反向代理终止时设置 `PUBLIC_ORIGIN=https://实际域名`，不带尾斜线；本地 Vite 联调设置 `PUBLIC_ORIGIN=http://localhost:5173`。不从任意客户端代理头推断协议。只有显式列入 `TRUSTED_PROXY_CIDRS` 的代理可以提供 X-Forwarded-For；从右到左遇到非信任地址即停止解析。登录限流每 IP 每分钟 5 次，最多保留 1024 个地址桶，超限拒绝新地址直至回收。
+未设置或清空 `PUBLIC_ORIGIN` 时允许任意来源，包括 `Origin: null` 和无 Origin 请求；管理员密码与会话鉴权仍然生效。设置 `PUBLIC_ORIGIN=https://实际前端域名` 后，登录和变更请求必须携带精确匹配的 Origin，不带尾斜线；本地限制为单个前端时可设置 `http://localhost:5173`。现有实际 `.env` 不会被自动修改，需删除或清空旧值才能启用开放模式。不从任意客户端代理头推断协议。只有显式列入 `TRUSTED_PROXY_CIDRS` 的代理可以提供 X-Forwarded-For；从右到左遇到非信任地址即停止解析。登录限流每 IP 每分钟 5 次，最多保留 1024 个地址桶，超限拒绝新地址直至回收。
 
 ## HTTP、SSE 与共享操作额度
 
-HTTP 层通过 `gin.New()` 注册公开路由与管理员路由组，处理器使用 `*gin.Context`，鉴权为路由组中间件。全局中间件管理请求登记、关闭拒绝、取消/期限、8 KiB 请求体限制和 JSON 审计日志；请求标识、集群标识及结果码存入 Gin Context，路由日志使用模板路径。入口仍使用 `http.Server` 管理连接与优雅退出，生产入口设置 Gin release 模式，使用 Zap v1.28.0 而不启用 Gin 默认访问日志。`httpapi.Options.Logger` 接收 `*zap.Logger`，未注入时使用静默的 `zap.NewNop()`。
+API 的 CORS 在 `PUBLIC_ORIGIN` 为空时回显任意非空请求 Origin，配置后仅允许指定的前端；返回凭据支持及 Vary: Origin，支持 JSON 与 Last-Event-ID 预检，覆盖错误与 SSE；合法预检无需登录并返回 204，非法预检返回 403。实际变更请求在配置 PUBLIC_ORIGIN 时校验 Origin。HTTP 层通过 `gin.New()` 注册公开路由与管理员路由组，处理器使用 `*gin.Context`，鉴权为路由组中间件。全局中间件管理请求登记、关闭拒绝、取消/期限、8 KiB 请求体限制和 JSON 审计日志；请求标识、集群标识及结果码存入 Gin Context，路由日志使用模板路径。入口仍使用 `http.Server` 管理连接与优雅退出，生产入口设置 Gin release 模式，使用 Zap v1.28.0 而不启用 Gin 默认访问日志。`httpapi.Options.Logger` 接收 `*zap.Logger`，未注入时使用静默的 `zap.NewNop()`。
 
 JSON 编解码继续使用标准库，严格拒绝非法 UTF-8、未知字段及尾随 JSON，保留原有响应格式与错误码。GET 显式注册对应 HEAD；405 返回 Allow，未知路径返回 404，禁用自动尾斜线与大小写修正重定向。客户端 IP 和信任代理链仍由 auth.Manager 解析，Gin 不信任转发代理。静态页面由 NoRoute 转交 StaticHandler，保留资源检查与 SPA 回退。
 
@@ -193,8 +193,8 @@ go mod verify
 
 从仓库根目录执行 `make -C demo build` 输出无 CGO 的 `demo/build/demo` 与 `demo/build/web`，`make -C demo smoke` 验证页面、权限/KV、20 个真实 SSE、无多数派健康检查、SIGTERM 任务归零及新进程的 clusterId/会话清空。构建使用 Go 1.27.3；本地二进制已验证。Docker 与 CI 工作流按用户要求取消。原生 Render 配置、构建/启动脚本和[部署说明](../docs/deployment.md)已完成；验证证据见[验收清单](../docs/acceptance.md)。
 
-生产使用 `bash demo/scripts/render-start.sh`（从仓库根目录）：它优先使用 PUBLIC_ORIGIN，否则取 RENDER_EXTERNAL_URL，强制 HTTPS Origin 与 Secure Cookie，设置静态目录并 exec Go。脚本已做本地实际启动验证，未执行 Render 上线。普通本地 HTTP 使用 `make -C demo dev` 或显式设置 STATIC_DIR / ALLOW_INSECURE_HTTP 的二进制启动方式。
+生产使用 `bash demo/scripts/render-start.sh`（从仓库根目录）：它保留 PUBLIC_ORIGIN 的缺失、空值或显式配置，不使用 RENDER_EXTERNAL_URL 补值；非空 PUBLIC_ORIGIN 要求 HTTPS，始终强制 Secure Cookie，设置静态目录并 exec Go。脚本已做本地实际启动验证，未执行 Render 上线。普通本地 HTTP 使用 `make -C demo dev` 或显式设置 STATIC_DIR / ALLOW_INSECURE_HTTP 的二进制启动方式。
 
 ## 独立 API 部署
 
-`bash demo/scripts/render-build.sh backend` 只使用 Go 和 Make 构建；`bash demo/scripts/render-start.sh api` 要求显式设置前端 HTTPS PUBLIC_ORIGIN 并清空 STATIC_DIR。后端只提供 health/API，页面与资源均为 404。前端静态站点将 /api 同源转发至该后端，Cookie 继续使用 HttpOnly/Secure/SameSite=Strict，无需新增 CORS 或跨站 Cookie 配置。部署步骤与两个真实进程的 E2E 见[分离部署文档](../docs/split-deployment.md)。
+`bash demo/scripts/render-build.sh backend` 只使用 Go 和 Make 构建；`bash demo/scripts/render-start.sh api` 清空 STATIC_DIR；PUBLIC_ORIGIN 可省略或留空以允许所有来源，显式设置时要求 HTTPS。后端只提供 health/API，页面与资源均为 404。前端构建时指定 `VITE_API_BASE_URL=https://后端域名`，浏览器直接访问后端。后端仅在配置 `PUBLIC_ORIGIN` 时限制来源；跨站 HTTPS 登录设置 `SESSION_SAME_SITE=none`，仍保留 HttpOnly/Secure。部署步骤与两个真实进程的 E2E 见[分离部署文档](../docs/split-deployment.md)。

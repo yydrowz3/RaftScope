@@ -14,6 +14,7 @@ dev: deps
 test: test-backend test-frontend test-browser test-e2e
 test-backend:
 	cd "$(DEMO_DIR)backend" && go test -race -timeout=180s ./... && go vet ./... && go mod verify
+	cd "$(DEMO_DIR)" && python3 -m unittest discover -s scripts -p '*_test.py'
 test-frontend: deps
 	cd "$(DEMO_DIR)frontend" && pnpm build
 test-browser:

@@ -1,3 +1,4 @@
+import { requestPath } from "@/test/helpers";
 import { act } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { admin, json, mockAPI, renderConsole } from "@/test/helpers";
@@ -52,7 +53,7 @@ test("node control waits for SSE and does not optimistically change state", asyn
   const stopped = clusterState();
   stopped.nodes[0].running = false;
   api.fetcher.mockImplementation(async (input, init) =>
-    String(input).endsWith("/nodes/0/stop") ? json(stopped) : original(input, init),
+    requestPath(input).endsWith("/nodes/0/stop") ? json(stopped) : original(input, init),
   );
   const screen = await loaded();
   await screen.getByRole("button", { name: "Stop node 0", exact: true }).click();
@@ -72,11 +73,11 @@ test("network errors, symmetric changes and reset confirmation", async () => {
   let fail = true;
   let next: ClusterState = clusterState();
   api.fetcher.mockImplementation(async (input, init) => {
-    if (String(input) === "/api/network")
+    if (requestPath(input) === "/api/network")
       return fail
         ? json({ code: "SCENARIO_BUSY", message: "An experiment owns cluster control." }, 409)
         : json(next);
-    if (String(input) === "/api/cluster/reset") return json(clusterState("reset-cluster"));
+    if (requestPath(input) === "/api/cluster/reset") return json(clusterState("reset-cluster"));
     return original(input, init);
   });
   const screen = await loaded();
@@ -88,11 +89,14 @@ test("network errors, symmetric changes and reset confirmation", async () => {
   next.network.links[0][1] = next.network.links[1][0] = false;
   await screen.getByRole("button", { name: "Disconnect link 0 ↔ 1" }).click();
   await expect
-    .poll(() => api.fetcher.mock.calls.filter(([url]) => String(url) === "/api/network").length)
+    .poll(
+      () => api.fetcher.mock.calls.filter(([url]) => requestPath(url) === "/api/network").length,
+    )
     .toBe(2);
   const body = JSON.parse(
     String(
-      api.fetcher.mock.calls.filter(([url]) => String(url) === "/api/network").at(-1)?.[1]?.body,
+      api.fetcher.mock.calls.filter(([url]) => requestPath(url) === "/api/network").at(-1)?.[1]
+        ?.body,
     ),
   );
   expect(body.links[0][1]).toBe(false);
@@ -102,13 +106,14 @@ test("network errors, symmetric changes and reset confirmation", async () => {
   await screen.getByRole("button", { name: "Reset cluster", exact: true }).click();
   await screen.getByRole("button", { name: "Cancel", exact: true }).click();
   expect(
-    api.fetcher.mock.calls.filter(([url]) => String(url) === "/api/cluster/reset"),
+    api.fetcher.mock.calls.filter(([url]) => requestPath(url) === "/api/cluster/reset"),
   ).toHaveLength(0);
   await screen.getByRole("button", { name: "Reset cluster", exact: true }).click();
   await screen.getByRole("button", { name: "Confirm clear and reset" }).click();
   await expect
     .poll(
-      () => api.fetcher.mock.calls.filter(([url]) => String(url) === "/api/cluster/reset").length,
+      () =>
+        api.fetcher.mock.calls.filter(([url]) => requestPath(url) === "/api/cluster/reset").length,
     )
     .toBe(1);
   await act(() => stream().send("reset", clusterState("reset-cluster")));
@@ -132,7 +137,7 @@ test("five nodes expose ten links, high node IDs and full-network restoration", 
   const api = mockAPI(admin);
   const original = api.fetcher.getMockImplementation()!;
   api.fetcher.mockImplementation(async (input, init) =>
-    String(input).startsWith("/api/nodes/") || String(input) === "/api/network"
+    requestPath(input).startsWith("/api/nodes/") || requestPath(input) === "/api/network"
       ? json(clusterState())
       : original(input, init),
   );
@@ -161,11 +166,14 @@ test("five nodes expose ten links, high node IDs and full-network restoration", 
   const sentLinks = () =>
     JSON.parse(
       String(
-        api.fetcher.mock.calls.filter(([url]) => String(url) === "/api/network").at(-1)?.[1]?.body,
+        api.fetcher.mock.calls.filter(([url]) => requestPath(url) === "/api/network").at(-1)?.[1]
+          ?.body,
       ),
     ).links as boolean[][];
   await expect
-    .poll(() => api.fetcher.mock.calls.filter(([url]) => String(url) === "/api/network").length)
+    .poll(
+      () => api.fetcher.mock.calls.filter(([url]) => requestPath(url) === "/api/network").length,
+    )
     .toBe(1);
   expect(sentLinks()).toHaveLength(5);
   expect(sentLinks()[3][4]).toBe(false);
@@ -176,7 +184,9 @@ test("five nodes expose ten links, high node IDs and full-network restoration", 
   await expect.element(screen.getByRole("button", { name: "Restore link 3 ↔ 4" })).toBeEnabled();
   await screen.getByRole("button", { name: "Restore all links", exact: true }).click();
   await expect
-    .poll(() => api.fetcher.mock.calls.filter(([url]) => String(url) === "/api/network").length)
+    .poll(
+      () => api.fetcher.mock.calls.filter(([url]) => requestPath(url) === "/api/network").length,
+    )
     .toBe(2);
   expect(sentLinks()).toEqual(Array.from({ length: 5 }, () => Array<boolean>(5).fill(true)));
   await act(() => stream().send("state", clusterState()));

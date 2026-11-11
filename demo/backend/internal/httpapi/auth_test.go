@@ -34,7 +34,7 @@ func expectCode(t *testing.T, w *httptest.ResponseRecorder, status int, code api
 }
 func TestAuthRoutes(t *testing.T) {
 	now := time.Now()
-	s := NewHandler(Options{Auth: auth.Config{Password: "secret", InsecureHTTP: true, Now: func() time.Time { return now }}})
+	s := NewHandler(Options{Auth: auth.Config{Password: "secret", PublicOrigin: "http://demo.test", InsecureHTTP: true, Now: func() time.Time { return now }}})
 	expectCode(t, request(s, "POST", "/api/auth/login", `{"password":"wrong"}`, nil, "http://demo.test"), 401, api.Unauthorized)
 	expectCode(t, request(s, "POST", "/api/auth/login", `{"password":"secret"}`, nil, "http://evil.test"), 401, api.Unauthorized)
 	w := request(s, "POST", "/api/auth/login", `{"password":"secret"}`, nil, "http://demo.test")

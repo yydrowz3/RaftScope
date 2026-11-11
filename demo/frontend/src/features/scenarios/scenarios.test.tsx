@@ -1,3 +1,4 @@
+import { requestPath } from "@/test/helpers";
 import { act } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { admin, guest, json, mockAPI, renderConsole } from "@/test/helpers";
@@ -57,7 +58,7 @@ test("visitors observe real progress but cannot start or cancel", async () => {
     .element(screen.getByText("等待真实 InstallSnapshot 与状态机安装", { exact: true }))
     .toBeVisible();
   expect(
-    api.fetcher.mock.calls.filter(([url]) => String(url).startsWith("/api/scenarios")),
+    api.fetcher.mock.calls.filter(([url]) => requestPath(url).startsWith("/api/scenarios")),
   ).toHaveLength(0);
 });
 for (let i = 0; i < ids.length; i++) {
@@ -65,16 +66,19 @@ for (let i = 0; i < ids.length; i++) {
     const api = mockAPI(admin);
     const original = api.fetcher.getMockImplementation()!;
     api.fetcher.mockImplementation(async (input, init) =>
-      String(input) === "/api/scenarios"
+      requestPath(input) === "/api/scenarios"
         ? json({ ...runState(), id: ids[i] })
         : original(input, init),
     );
     const screen = await loaded();
     await screen.getByRole("button", { name: `Run ${names[i]}`, exact: true }).click();
     await expect
-      .poll(() => api.fetcher.mock.calls.filter(([url]) => String(url) === "/api/scenarios").length)
+      .poll(
+        () =>
+          api.fetcher.mock.calls.filter(([url]) => requestPath(url) === "/api/scenarios").length,
+      )
       .toBe(1);
-    const call = api.fetcher.mock.calls.find(([url]) => String(url) === "/api/scenarios")!;
+    const call = api.fetcher.mock.calls.find(([url]) => requestPath(url) === "/api/scenarios")!;
     expect(call[1]?.method).toBe("POST");
     expect(JSON.parse(String(call[1]?.body)).id).toBe(ids[i]);
     await expect
@@ -104,7 +108,7 @@ test("cancel remains in recovery until SSE confirms completion", async () => {
   const api = mockAPI(admin);
   const original = api.fetcher.getMockImplementation()!;
   api.fetcher.mockImplementation(async (input, init) =>
-    String(input) === "/api/scenarios/current"
+    requestPath(input) === "/api/scenarios/current"
       ? json(runState("cancelled"))
       : original(input, init),
   );
@@ -113,7 +117,7 @@ test("cancel remains in recovery until SSE confirms completion", async () => {
   await expect
     .poll(() =>
       api.fetcher.mock.calls.some(
-        ([url, init]) => String(url) === "/api/scenarios/current" && init?.method === "DELETE",
+        ([url, init]) => requestPath(url) === "/api/scenarios/current" && init?.method === "DELETE",
       ),
     )
     .toBe(true);
@@ -139,7 +143,7 @@ test("failure reasons and request errors stay separate from fake completion", as
   const api = mockAPI(admin);
   const original = api.fetcher.getMockImplementation()!;
   api.fetcher.mockImplementation(async (input, init) =>
-    String(input) === "/api/scenarios"
+    requestPath(input) === "/api/scenarios"
       ? json({ code: "SCENARIO_BUSY", message: "另一个Administrator已启动演示" }, 409)
       : original(input, init),
   );
@@ -167,6 +171,6 @@ test("logout changes permissions without stopping the shared run", async () => {
     .element(screen.getByRole("button", { name: "Cancel and recover", exact: true }))
     .toBeDisabled();
   expect(
-    api.fetcher.mock.calls.filter(([url]) => String(url).includes("/scenarios/current")),
+    api.fetcher.mock.calls.filter(([url]) => requestPath(url).includes("/scenarios/current")),
   ).toHaveLength(0);
 });

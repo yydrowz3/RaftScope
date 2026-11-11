@@ -73,7 +73,7 @@ func TestGinRoutingCompatibility(t *testing.T) {
 }
 
 func TestGinHeadOverHTTPAndAuthorization(t *testing.T) {
-	s := NewHandler(Options{Auth: auth.Config{Password: "secret", InsecureHTTP: true}})
+	s := NewHandler(Options{Auth: auth.Config{Password: "secret", PublicOrigin: "http://demo.test", InsecureHTTP: true}})
 	defer s.Close()
 	server := httptest.NewServer(s)
 	defer server.Close()

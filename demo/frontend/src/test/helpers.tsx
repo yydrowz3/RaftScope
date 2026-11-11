@@ -23,12 +23,16 @@ export function json(value: unknown, status = 200) {
     headers: { "Content-Type": "application/json" },
   });
 }
+export function requestPath(input: RequestInfo | URL): string {
+  const url = new URL(String(input));
+  return url.pathname + url.search;
+}
 export function mockAPI(initial = guest) {
   void i18n.changeLanguage("en");
   mockStream();
   let session = initial;
   const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-    const path = String(input);
+    const path = requestPath(input);
     if (path === "/api/auth/session") return json(session);
     if (path === "/api/auth/login") {
       if (JSON.parse(String(init?.body)).password !== "secret")

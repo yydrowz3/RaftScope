@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Run Go and Vite together and retire both process groups on exit."""
 import os
+import json
 from pathlib import Path
 import signal
 import subprocess
@@ -23,16 +24,26 @@ def main():
     backend_env = {
         **os.environ, "PORT": str(port), "STATIC_DIR": "",
         "ALLOW_INSECURE_HTTP": "true",
-        "PUBLIC_ORIGIN": f"http://localhost:{web_port}",
         "TRUSTED_PROXY_CIDRS": "",
+        "SESSION_SAME_SITE": "strict",
     }
-    frontend_env = {**os.environ, "DEMO_API_TARGET": f"http://127.0.0.1:{port}"}
+    # Use Vite itself so .env.local, mode files, expansion and environment
+    # precedence behave exactly as they do when starting the frontend alone.
+    env_result = subprocess.run(
+        ["node", "--input-type=module", "-e",
+         "import { loadEnv } from 'vite'; "
+         "const env = loadEnv('development', process.cwd(), 'VITE_'); "
+         "process.stdout.write(JSON.stringify(env.VITE_API_BASE_URL === undefined "
+         "? {} : { VITE_API_BASE_URL: env.VITE_API_BASE_URL }));"],
+        cwd=root / "frontend", check=True, capture_output=True, text=True)
+    frontend_env = {**os.environ, **json.loads(env_result.stdout)}
+    frontend_env.setdefault("VITE_API_BASE_URL", f"http://localhost:{port}")
     children = []
     try:
         children.append(subprocess.Popen([str(binary)], cwd=root / "backend", env=backend_env,
                                          start_new_session=True))
         children.append(subprocess.Popen(
-            ["pnpm", "dev", "--host", "127.0.0.1", "--port", str(web_port), "--strictPort"],
+            ["pnpm", "dev", "--host", "localhost", "--port", str(web_port), "--strictPort"],
             cwd=root / "frontend", env=frontend_env, start_new_session=True))
         print(f"Console: http://localhost:{web_port} (Ctrl-C stops both servers)", flush=True)
         while not stopping.wait(0.1):

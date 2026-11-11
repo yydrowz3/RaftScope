@@ -43,7 +43,9 @@
 
 `SessionResponse` 为 `{authenticated:boolean,adminConfigured:boolean,expiresAt:Timestamp|null}`。
 匿名或失效会话返回 authenticated=false、expiresAt=null。未配置 `ADMIN_PASSWORD` 时会话查询仍成功并返回 adminConfigured=false；登录及管理接口返回 `ADMIN_UNAVAILABLE`。不设置默认密码。
-Cookie 使用 HttpOnly、SameSite=Strict，生产启用 Secure，绝对有效期 8 小时；变更接口检查同源 Origin。密码和 Cookie 不进入日志或前端持久化存储。
+Cookie 使用 HttpOnly，默认 SameSite=Strict，生产启用 Secure，绝对有效期 8 小时；`SESSION_SAME_SITE=none` 支持跨站 HTTPS 部署，要求 Secure Cookie，非空 PUBLIC_ORIGIN 必须为 HTTPS。仅配置 PUBLIC_ORIGIN 时，登录和变更接口检查前端 Origin；未设置或为空时允许所有来源，包含 null 和无 Origin 请求，密码与会话鉴权保持不变。密码和 Cookie 不进入日志或前端持久化存储。
+
+前端通过必填 `VITE_API_BASE_URL` 指定后端 origin，HTTP 与 SSE 直接访问该地址的 `/api/...`，均启用凭据。未设置或清空后端 `PUBLIC_ORIGIN` 时，API CORS 回显任意非空请求 Origin；配置后仅允许该 origin。返回 Access-Control-Allow-Origin、Access-Control-Allow-Credentials: true 和 Vary: Origin，错误与 SSE 响应同样生效。预检无需会话，允许 GET/HEAD/POST/PUT/DELETE 与 Content-Type、Last-Event-ID，合法返回 204，来源、方法或请求头不合法返回 403。无 Origin 的普通请求不添加 CORS 允许头；开放模式中不做来源限制，仍执行会话鉴权。缺失 Origin 的预检返回 403。
 
 `KVValue` 为 `{value:string,version:Version}`。
 `KVResponse` 为 `{clusterId:string,requestId:string,key:string,value:string,version:Version,durationMs:number}`。
@@ -173,14 +175,14 @@ data: {"clusterId":"cluster-example","sequence":1,"time":"2026-11-04T00:00:00Z",
 - 每 15 秒发送 `: heartbeat` 注释及空行，flush 后保持连接；注释不改变状态、不消耗事件序号。
 - 最多 20 条 SSE 连接；超额在响应头开始前返回 `429 + RATE_LIMITED`。慢客户端队列（8 个批次）满时断开，不阻塞共识，浏览器重连重新获取完整状态。重置时丢弃尚未发送的旧批次，发送 reset 后结束旧订阅，自动重连可获取新集群历史。每次流写入最多 2 秒。
 - state/reset 没有事件序号。收到任一新 clusterId 都清空旧数据；断开时保留最后快照并标记过期。
-- Cookie 与 HTTP 同源；SSE 集群状态只进入 Zustand，会话及 HTTP 操作状态由 Query 管理。
+- HTTP 与 SSE 共用配置的后端 origin 和 Cookie，跨源请求显式携带凭据；SSE 集群状态只进入 Zustand，会话及 HTTP 操作状态由 Query 管理。
 
 SSE 的 state/reset 帧附带 `retry: 1000` 重连间隔提示；浏览器仍可因离线等原因退避。集群重置会发送完整 reset 帧并关闭旧订阅，自动重连后取得最新完整状态。
 
 ## 静态页面与运行时配置
 
-设置 `STATIC_DIR` 后，Go 同源提供前端页面；`/about` 等客户端路由可直接访问，缺失静态资源和未知 `/api` 路径返回 404，不返回首页。`/healthz` 始终走独立后端路由。未设置 STATIC_DIR 时仍提供 API，可供 Vite 代理使用。
+设置 `STATIC_DIR` 后，Go 同源提供前端页面；`/about` 等客户端路由可直接访问，缺失静态资源和未知 `/api` 路径返回 404，不返回首页。`/healthz` 始终走独立后端路由。未设置 STATIC_DIR 时仍提供 API，前端通过 VITE_API_BASE_URL 直连。
 
 PORT、管理员密码、生产 PUBLIC_ORIGIN / Secure Cookie 与反向代理配置见[部署文档](./deployment.md#配置与运行时变量)。本地 HTTP 与生产 HTTPS 启动方式不同，不在前端保存密码或 Cookie 内容。
 
-前后端分离时，浏览器仍从前端同源 `/api` 发起请求，由 Static Site rewrite 到独立后端；PUBLIC_ORIGIN 设置为实际前端 HTTPS origin，api 启动模式禁用静态目录。既有 API/DTO、Cookie 与权限语义保持适用，不提供直接跨站 fetch 的 CORS。详见[分离部署](./split-deployment.md)。
+前后端分离时，浏览器通过前端构建变量 `VITE_API_BASE_URL` 直连独立后端；`PUBLIC_ORIGIN` 可留空以允许所有来源，或设置为实际前端 HTTPS origin 以限制来源，api 启动模式禁用静态目录。CORS 支持携带凭据的请求，跨站 HTTPS 会话使用 `SESSION_SAME_SITE=none`。既有 API 路径、DTO 与权限不变。详见[分离部署](./split-deployment.md)。

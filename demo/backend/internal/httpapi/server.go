@@ -1,4 +1,4 @@
-// Package httpapi owns same-origin HTTP routing and JSON errors.
+// Package httpapi owns HTTP routing, credentialed CORS and JSON errors.
 package httpapi
 
 import (
@@ -67,7 +67,7 @@ func NewHandler(options ...Options) *Server {
 	s.router.HandleMethodNotAllowed = true
 	// auth.Manager owns the configured proxy chain and login IP limits.
 	_ = s.router.SetTrustedProxies(nil)
-	s.router.Use(s.requestLog, s.requestContext)
+	s.router.Use(s.cors, s.requestLog, s.requestContext)
 	s.routes(opts.Static)
 	return s
 }
@@ -252,7 +252,7 @@ func writeError(c *gin.Context, code api.ErrorCode) {
 	switch code {
 	case api.Unauthorized:
 		status = 401
-		message = "请登录管理员并从同源页面操作"
+		message = "请从已配置的前端页面登录管理员后操作"
 	case api.AdminUnavailable:
 		status = 503
 		message = "尚未配置管理员密码"

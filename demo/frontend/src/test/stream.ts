@@ -6,9 +6,11 @@ export class MockEventSource extends EventTarget {
   onerror: (() => void) | null = null;
   onopen: (() => void) | null = null;
   url: string;
-  constructor(url: string) {
+  withCredentials: boolean;
+  constructor(url: string, options?: EventSourceInit) {
     super();
     this.url = url;
+    this.withCredentials = options?.withCredentials ?? false;
     MockEventSource.instances.push(this);
   }
   close() {

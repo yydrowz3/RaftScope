@@ -36,28 +36,29 @@ Run from the repository root:
 
 ```bash
 cp -n demo/backend/.env.example demo/backend/.env
+cp -n demo/frontend/.env.example demo/frontend/.env
 # Edit demo/backend/.env and set ADMIN_PASSWORD.
 make -C demo dev
 ```
 
 Open [http://localhost:5173](http://localhost:5173). Sign in with the password from `.env` to enable administrator operations, or open a separate browser session to observe anonymously. With no password configured, observation remains available and administrator operations are disabled.
 
-The development command installs frontend dependencies using the frozen lockfile, builds the backend, and manages the API (`8080`) and Vite (`5173`) together. Vite proxies `/api` requests to the backend. Ctrl-C, SIGTERM, or either service exiting triggers cleanup of both process groups.
+The development command installs frontend dependencies using the frozen lockfile, builds the backend, and manages the API (`8080`) and Vite (`5173`) together. The browser connects directly to the backend configured by `VITE_API_BASE_URL`; HTTP and SSE use credentialed cross-origin requests. Ctrl-C, SIGTERM, or either service exiting triggers cleanup of both process groups.
 
 To use different ports, run from the repository root:
 
 ```bash
-PORT=8081 WEB_PORT=5174 make -C demo dev
+PORT=8081 WEB_PORT=5174 VITE_API_BASE_URL=http://localhost:8081 make -C demo dev
 ```
 
-The ports must be different. Use the printed `localhost` console URL: the script sets the API target, public origin, local HTTP cookies, and API-only backend mode to match those ports. Port overrides for this command come from shell environment variables.
+The ports must be different. Use the printed `localhost` console URL: the script sets local HTTP cookies and API-only backend mode to match those ports. It preserves `PUBLIC_ORIGIN` from the environment or backend dotenv; leave it empty to allow all frontend origins, or update an explicit origin when changing the frontend port. The backend URL uses Vite dotenv/environment precedence; only when absent does the launcher inject `http://localhost:$PORT`. Explicitly empty values fail frontend startup. Port overrides for this command come from shell environment variables.
 
 ### Run the packaged application
 
 After creating `.env` and setting the password as above, run from the repository root:
 
 ```bash
-make -C demo build
+VITE_API_BASE_URL=http://localhost:8080 make -C demo build
 (cd demo/backend && STATIC_DIR=../build/web PUBLIC_ORIGIN=http://localhost:8080 ALLOW_INSECURE_HTTP=true ../build/demo)
 ```
 
@@ -73,14 +74,15 @@ The backend loads an optional `.env` from its **current working directory** befo
 | --- | --- |
 | `ADMIN_PASSWORD` | No default password. Enables administrator login when set. Keep it in backend runtime configuration. |
 | `PORT` | `8080`; the backend listens on `0.0.0.0:$PORT`. |
-| `PUBLIC_ORIGIN` | Public browser origin, including scheme and port, without a path or trailing slash. The local template uses `http://localhost:5173`. |
+| `PUBLIC_ORIGIN` | Optional frontend origin, including scheme and port, without a path or trailing slash. Unset or empty allows all origins; a configured value restricts browser access to that origin. The template leaves it empty. |
 | `ALLOW_INSECURE_HTTP` | Secure cookies by default; set `true` for local HTTP. The local template and development script enable it. |
 | `TRUSTED_PROXY_CIDRS` | Empty by default; only explicitly trusted proxy networks may supply forwarded client IPs. |
 | `STATIC_DIR` | Empty for API-only mode. Otherwise a path relative to the working directory, containing the frontend `index.html`. |
 | `WEB_PORT` | Development launcher only; defaults to `5173`. |
-| `DEMO_API_TARGET` | Vite proxy target; defaults to `http://127.0.0.1:8080`. Set automatically by the development launcher. |
+| `VITE_API_BASE_URL` | Required frontend build/dev setting in `frontend/.env`: backend http(s) origin without `/api`; e.g. `http://localhost:8080`. Trailing slashes are removed. Rebuild after changing the production address. |
+| `SESSION_SAME_SITE` | Backend setting: `strict` (default) or `none`. Cross-site HTTPS deployments use `none`, which requires secure cookies and, if configured, an HTTPS `PUBLIC_ORIGIN`. |
 
-Administrator sessions use HttpOnly, SameSite=Strict cookies, Secure outside local HTTP, with an eight-hour absolute lifetime. Mutating endpoints validate the browser origin. Passwords belong in backend configuration; frontend requests and EventSource use relative `/api` URLs and same-origin cookies.
+Administrator sessions use HttpOnly cookies, SameSite=Strict by default, Secure outside local HTTP, with an eight-hour absolute lifetime. Mutating endpoints validate the browser origin only when `PUBLIC_ORIGIN` is configured. Passwords belong in backend configuration; frontend fetch and EventSource connect directly to `${VITE_API_BASE_URL}/api/...` with credentials. When `PUBLIC_ORIGIN` is empty, CORS echoes any nonempty request Origin with credentials; a configured value permits only that frontend. Password and session checks apply in both modes. Cross-site HTTPS deployments can set `SESSION_SAME_SITE=none`; browser third-party-cookie policies may still restrict login.
 
 ## Using the console
 
@@ -152,7 +154,7 @@ All commands in this table run from the **repository root**. Install frontend de
 | `make -C demo deps` | Install frontend dependencies using the frozen lockfile. |
 | `make -C demo dev` | Start the API and Vite development servers together. |
 | `make -C demo test` | Run backend race/vet/module checks, frontend type checking/build, browser component tests, and real E2E tests in order. |
-| `make -C demo test-backend` | Run Go race tests, `go vet`, and `go mod verify`. |
+| `make -C demo test-backend` | Run Go race tests, `go vet`, `go mod verify`, and launcher configuration regression tests. |
 | `make -C demo test-frontend` | Install frontend dependencies, type-check, and build. |
 | `make -C demo test-browser` | Run component tests in headless Chromium. |
 | `make -C demo test-e2e` | Run Playwright against a real Go backend and Vite. |
@@ -164,7 +166,7 @@ All commands in this table run from the **repository root**. Install frontend de
 | `make -C demo render-build` | Run the Render build script with its pinned toolchain checks. |
 | `make -C demo validate-render` | Download the Render JSON Schema and validate both Blueprint files with Ajv; requires network access and curl. |
 
-Playwright starts its own backend on `127.0.0.1:18080` and frontend on port `4173`, uses one worker, and does not reuse existing servers. Keep these ports free and run regular and split E2E separately. Tests use independent administrator/visitor browser contexts, generate a temporary administrator password, and disable traces, screenshots, and video.
+Playwright starts its own backend on `localhost:18080` and frontend on port `4173`, uses one worker, and does not reuse existing servers. Keep these ports free and run regular and split E2E separately. Tests use independent administrator/visitor browser contexts, generate a temporary administrator password, and disable traces, screenshots, and video.
 
 The [acceptance records](./docs/acceptance.md) document historical validation commands, results, and verification limits.
 
@@ -175,11 +177,11 @@ The repository includes two native Render configurations:
 | Mode | Configuration | Build and routing |
 | --- | --- | --- |
 | Combined service | [`render.yaml`](../render.yaml) | Builds backend and frontend, then serves both from one Go web service. |
-| Split services | [`render.split.yaml`](../render.split.yaml) | Builds a Go API web service and a static frontend separately; frontend `/api` rewrites forward to the backend. |
+| Split services | [`render.split.yaml`](../render.split.yaml) | Builds a Go API web service and a static frontend separately; the browser connects directly to the API origin configured at frontend build time. |
 
-Both use one backend instance with in-memory data. Set `ADMIN_PASSWORD` in the backend service's runtime environment. The production start script requires an HTTPS public origin, defaults to `RENDER_EXTERNAL_URL` in combined mode, and forces secure cookies. For a custom domain, configure the actual `PUBLIC_ORIGIN`.
+Both use one backend instance with in-memory data. Set `ADMIN_PASSWORD` in the backend service's runtime environment. The production start script forces secure cookies and accepts an absent or empty `PUBLIC_ORIGIN` for open origin access. An explicitly configured origin must use HTTPS. It does not infer the frontend origin from `RENDER_EXTERNAL_URL`.
 
-Before applying the split template, replace **both** placeholder origins with the actual frontend and backend URLs. Set the API's `PUBLIC_ORIGIN` to the frontend origin; keep API calls relative so cookies remain associated with the frontend origin. Build and release frontend and backend together when their API contract changes.
+Set frontend build-time `VITE_API_BASE_URL` to the backend origin, and optionally set backend runtime `PUBLIC_ORIGIN` to the frontend origin to restrict access; leaving it empty allows all origins. Use `SESSION_SAME_SITE=none` with secure cookies for cross-site HTTPS deployment. API rewrites are no longer needed. A combined deployment also requires the actual backend origin at frontend build time. Build and release frontend and backend together when their API contract changes.
 
 The build script supports `all` (default), `backend`, and `frontend` modes. For example, run from the repository root:
 
@@ -195,7 +197,7 @@ These templates provide deployment configuration. For platform setup, domain/pro
 - [Architecture](./docs/architecture.md): data flow, locking, snapshots, lifecycle, and the single-process boundary.
 - [HTTP and SSE API](./docs/api.md): routes, permissions, DTOs, versions, errors, and limits.
 - [Deployment and operations](./docs/deployment.md): build/start configuration, credentials, logs, and recovery.
-- [Split deployment](./docs/split-deployment.md): separate services, rewrites, domains, and local reproduction.
+- [Split deployment](./docs/split-deployment.md): separate services, CORS, cookies, domains, and local reproduction.
 - [Backend guide](./backend/README.md) / [Frontend guide](./frontend/README.md): package-level development and testing details.
 - [Acceptance records](./docs/acceptance.md): historical verification evidence and limitations.
 - [Implementation plan](./docs/implementation-plan.md) / [Step records](./docs/plans/README.md): implementation scope and development history.

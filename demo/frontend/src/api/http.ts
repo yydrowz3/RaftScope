@@ -1,5 +1,6 @@
 import i18n from "@/i18n";
 import type { ApiError, ErrorCode } from "@/types/api";
+import { apiURL } from "./url";
 
 export class ApiFailure extends Error {
   readonly code: ErrorCode | "NETWORK_ERROR";
@@ -15,9 +16,9 @@ export class ApiFailure extends Error {
 export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(`/api${path}`, {
+    response = await fetch(apiURL(path), {
       ...init,
-      credentials: "same-origin",
+      credentials: "include",
       headers: { "Content-Type": "application/json", ...init?.headers },
     });
   } catch (error) {

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"kvserver-demo/internal/api"
+	"kvserver-demo/internal/auth"
 	"kvserver-demo/internal/cluster"
 	"kvserver-demo/internal/observe"
 )
@@ -41,18 +42,22 @@ func TestSSEInitialFlushLimitsAndDisconnect(t *testing.T) {
 	defer c.Close()
 	h := observe.New(c)
 	defer h.Close()
-	server := httptest.NewServer(NewHandler(Options{Observer: h}))
+	server := httptest.NewServer(NewHandler(Options{Observer: h, Auth: auth.Config{PublicOrigin: "https://frontend.test"}}))
 	defer server.Close()
 	var responses []*http.Response
 	for i := 0; i < 20; i++ {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		req, _ := http.NewRequestWithContext(ctx, "GET", server.URL+"/api/events", nil)
+		req.Header.Set("Origin", "https://frontend.test")
 		resp, err := server.Client().Do(req)
 		if err != nil {
 			t.Fatal(err)
 		}
 		responses = append(responses, resp)
+		if resp.Header.Get("Access-Control-Allow-Origin") != "https://frontend.test" || resp.Header.Get("Access-Control-Allow-Credentials") != "true" {
+			t.Fatal(resp.Header)
+		}
 		if resp.Header.Get("Content-Type") != "text/event-stream" {
 			t.Fatal(resp.Header)
 		}
@@ -85,6 +90,44 @@ func TestSSEInitialFlushLimitsAndDisconnect(t *testing.T) {
 	w := request(NewHandler(Options{Observer: h}), "GET", "/api/state", "", nil, "")
 	if w.Code != 200 || !strings.Contains(w.Body.String(), `"recentOperations":[]`) {
 		t.Fatal(w.Body)
+	}
+}
+
+func TestSSEAllowsAllOriginsWhenUnconfigured(t *testing.T) {
+	c, err := cluster.New(cluster.Config{Seed: 41})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	h := observe.New(c)
+	defer h.Close()
+	handler := NewHandler(Options{Observer: h})
+	defer handler.Close()
+	server := httptest.NewServer(handler)
+	defer server.Close()
+	for _, origin := range []string{"https://first.test", "http://localhost:5174", "null", ""} {
+		func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			defer cancel()
+			req, _ := http.NewRequestWithContext(ctx, "GET", server.URL+"/api/events", nil)
+			req.Header.Set("Origin", origin)
+			response, err := server.Client().Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer response.Body.Close()
+			wantCredentials := "true"
+			if origin == "" {
+				wantCredentials = ""
+			}
+			if response.StatusCode != 200 || response.Header.Get("Access-Control-Allow-Origin") != origin || response.Header.Get("Access-Control-Allow-Credentials") != wantCredentials || !strings.Contains(strings.Join(response.Header.Values("Vary"), ","), "Origin") {
+				t.Fatal(origin, response.StatusCode, response.Header)
+			}
+			line, err := bufio.NewReader(response.Body).ReadString('\n')
+			if err != nil || line != "event: state\n" {
+				t.Fatal(origin, line, err)
+			}
+		}()
 	}
 }
 func TestSSEResetAndClosure(t *testing.T) {

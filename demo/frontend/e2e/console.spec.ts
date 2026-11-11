@@ -1,6 +1,8 @@
 import { test, expect, type Page } from "@playwright/test";
 import type { ClusterState } from "../src/types/api.ts";
 
+const backendOrigin = "http://localhost:18080";
+
 async function live(page: Page) {
   await expect(page.getByText("Live connection", { exact: true })).toBeVisible();
 }
@@ -31,7 +33,7 @@ async function reset(page: Page) {
   await expect(page.getByRole("dialog")).toHaveCount(0);
 }
 async function state(page: Page): Promise<ClusterState> {
-  const response = await page.request.get("/api/state");
+  const response = await page.request.get(`${backendOrigin}/api/state`);
   expect(response.status()).toBe(200);
   return response.json();
 }
@@ -44,18 +46,25 @@ test("admin KV and node controls stream to an isolated anonymous viewer; reconne
   const viewerContext = await browser.newContext({ baseURL });
   try {
     const viewer = await viewerContext.newPage();
+    const apiRequests: string[] = [];
+    viewer.on("request", (request) => {
+      if (new URL(request.url()).pathname.startsWith("/api/")) apiRequests.push(request.url());
+    });
     await viewer.goto("/");
     await live(viewer);
+    expect(apiRequests).toContain(`${backendOrigin}/api/events`);
+    await expect.poll(() => apiRequests.includes(`${backendOrigin}/api/auth/session`)).toBe(true);
+    expect(apiRequests.every((url) => new URL(url).origin === backendOrigin)).toBe(true);
     expect((await state(viewer)).nodes.map((n) => n.id)).toEqual([0, 1, 2, 3, 4]);
     await expect(viewer.getByLabel("Link controls").getByRole("button")).toHaveCount(10);
     if (process.env.DEMO_E2E_STATIC === "true") {
-      // Real built assets on one server, API only on the other; /api is proxied.
-      expect((await viewer.request.get("http://127.0.0.1:18080/")).status()).toBe(404);
+      // Built assets and API are on separate origins; browsers call the API directly.
+      expect((await viewer.request.get(`${backendOrigin}/`)).status()).toBe(404);
       const html = await (await viewer.request.get("/")).text();
       expect(html).toContain("/assets/");
       expect(html).not.toContain("/@vite/client");
       expect((await viewer.request.get("/assets/missing.js")).status()).toBe(404);
-      expect((await viewer.request.get("/api/missing")).status()).toBe(404);
+      expect((await viewer.request.get(`${backendOrigin}/api/missing`)).status()).toBe(404);
       await viewer.goto("/about");
       await expect(viewer.getByRole("main")).toBeVisible();
       await viewer.goto("/");
@@ -77,11 +86,14 @@ test("admin KV and node controls stream to an isolated anonymous viewer; reconne
       ["POST", "/api/scenarios", { id: "election-replication" }],
       ["DELETE", "/api/scenarios/current", undefined],
     ] as const) {
-      const response = await viewer.request.fetch(path, { method, data });
+      const response = await viewer.request.fetch(`${backendOrigin}${path}`, { method, data });
       expect(response.status()).toBe(401);
       expect((await response.json()).code).toBe("UNAUTHORIZED");
     }
     await login(admin);
+    await admin.reload();
+    await live(admin);
+    await expect(admin.getByRole("button", { name: "Sign out", exact: true })).toBeVisible();
     if (process.env.DEMO_E2E_STATIC === "true") {
       const domains = (await admin.context().cookies()).map((cookie) => cookie.domain);
       expect(domains).toEqual(["localhost"]);
@@ -136,7 +148,7 @@ test("admin KV and node controls stream to an isolated anonymous viewer; reconne
     await expect(
       admin.getByRole("button", { name: "Administrator sign in", exact: true }),
     ).toBeVisible();
-    expect((await admin.request.get("/api/kv?key=e2e-shared")).status()).toBe(401);
+    expect((await admin.request.get(`${backendOrigin}/api/kv?key=e2e-shared`)).status()).toBe(401);
   } finally {
     await viewerContext.close();
   }

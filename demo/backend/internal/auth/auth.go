@@ -23,8 +23,9 @@ const MaxIPs = 1024
 
 type Config struct {
 	Password       string
-	InsecureHTTP   bool   // Explicit local development only; secure is the default.
-	PublicOrigin   string // Exact externally visible origin, without path.
+	InsecureHTTP   bool          // Explicit local development only; secure is the default.
+	PublicOrigin   string        // Optional exact frontend origin; empty allows all origins.
+	SameSite       http.SameSite // Zero defaults to Strict; None requires secure HTTPS configuration.
 	TrustedProxies []netip.Prefix
 	Now            func() time.Time
 }
@@ -109,11 +110,7 @@ func (m *Manager) ip(r *http.Request) string {
 func (m *Manager) SameOrigin(r *http.Request) bool {
 	expected := m.cfg.PublicOrigin
 	if expected == "" {
-		scheme := "https"
-		if r.TLS == nil {
-			scheme = "http"
-		}
-		expected = scheme + "://" + r.Host
+		return true
 	}
 	origin := r.Header.Get("Origin")
 	u, err := url.Parse(origin)
@@ -150,7 +147,9 @@ func (m *Manager) Login(w http.ResponseWriter, r *http.Request, password string)
 	token := rand.Text()
 	expiry := now.Add(Lifetime)
 	m.sessions[sha256.Sum256([]byte(token))] = expiry
-	http.SetCookie(w, &http.Cookie{Name: CookieName, Value: token, Path: "/", HttpOnly: true, Secure: !m.cfg.InsecureHTTP, SameSite: http.SameSiteStrictMode, Expires: expiry, MaxAge: int(Lifetime.Seconds())})
+	cookie := m.sessionCookie(token, int(Lifetime.Seconds()))
+	cookie.Expires = expiry
+	http.SetCookie(w, cookie)
 	return ""
 }
 func (m *Manager) Logout(w http.ResponseWriter, r *http.Request) {
@@ -159,7 +158,15 @@ func (m *Manager) Logout(w http.ResponseWriter, r *http.Request) {
 	if c, err := r.Cookie(CookieName); err == nil {
 		delete(m.sessions, sha256.Sum256([]byte(c.Value)))
 	}
-	http.SetCookie(w, &http.Cookie{Name: CookieName, Path: "/", HttpOnly: true, Secure: !m.cfg.InsecureHTTP, SameSite: http.SameSiteStrictMode, MaxAge: -1})
+	http.SetCookie(w, m.sessionCookie("", -1))
+}
+
+func (m *Manager) sessionCookie(value string, maxAge int) *http.Cookie {
+	sameSite := m.cfg.SameSite
+	if sameSite == 0 {
+		sameSite = http.SameSiteStrictMode
+	}
+	return &http.Cookie{Name: CookieName, Value: value, Path: "/", HttpOnly: true, Secure: !m.cfg.InsecureHTTP, SameSite: sameSite, MaxAge: maxAge}
 }
 func (m *Manager) Counts() (sessions, ips int) {
 	m.mu.Lock()

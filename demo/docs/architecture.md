@@ -85,7 +85,7 @@ WRITE_UNKNOWN 操作完整保留，模型允许其未执行或执行一次。记
 
 ## HTTP 权限与准入
 
-`ADMIN_PASSWORD` 仅从运行时读取。认证管理器保存固定长度 SHA-256 摘要，以常量时间比较密码；随机会话令牌仅以摘要存入内存，绝对过期为 8 小时。会话查询公开；正式 Get、Put、节点、网络、重置和演示路由均由服务端鉴权。变更接口必须匹配 Origin；默认 Cookie 为 Secure、HttpOnly、SameSite=Strict，本地 HTTP 需显式启用 `ALLOW_INSECURE_HTTP=true`。TLS 代理使用明确的 `PUBLIC_ORIGIN`，X-Forwarded-For 仅沿配置的信任代理链解析。
+`ADMIN_PASSWORD` 仅从运行时读取。认证管理器保存固定长度 SHA-256 摘要，以常量时间比较密码；随机会话令牌仅以摘要存入内存，绝对过期为 8 小时。会话查询公开；正式 Get、Put、节点、网络、重置和演示路由均由服务端鉴权。仅配置 PUBLIC_ORIGIN 时，登录和变更接口必须匹配 Origin；默认 Cookie 为 Secure、HttpOnly、SameSite=Strict，本地 HTTP 需显式启用 `ALLOW_INSECURE_HTTP=true`。浏览器直连后端，API CORS 在 `PUBLIC_ORIGIN` 为空时回显任意非空请求 Origin，配置后仅允许该前端；跨站 HTTPS 部署使用 `SESSION_SAME_SITE=none` 与 Secure Cookie。所有启动方式均保留 `PUBLIC_ORIGIN` 的空值或显式配置，X-Forwarded-For 仅沿配置的信任代理链解析。
 
 HTTP → `admission.Executor` → Cluster → Client → RSM/Raft → KV。Executor 使用共用 Gate 执行每秒 5 次、突发 10 次与 16 个在途操作限制；演示执行器复用 `httpapi.Options.KV` / `Server.KV` 的同一实例。取消和结束通过幂等 release 归还额度；准入拒绝不会提交日志或进入已执行业务历史。容量检查仍由每个 KV 状态机应用点执行，不能用 HTTP 校验替代副本校验。
 
@@ -135,14 +135,14 @@ Cluster 最多持有一个 scenarioRun。启动在 lifecycle → control 的顺�
 
 ## 页面打包与部署边界
 
-Go 进程从 `STATIC_DIR` 读取前端 index.html；设置目录但缺少首页会在启动阶段报错。普通页面路由回退到首页，资源路径和未知 API 不会回退，健康路由始终由后端处理。运行产物是无 CGO 的二进制与前端 dist；开发模式的 Vite 仅做代理与前端开发。
+Go 进程从 `STATIC_DIR` 读取前端 index.html；设置目录但缺少首页会在启动阶段报错。普通页面路由回退到首页，资源路径和未知 API 不会回退，健康路由始终由后端处理。运行产物是无 CGO 的二进制与前端 dist；开发模式的 Vite 提供前端开发服务，浏览器按 VITE_API_BASE_URL 直连后端。
 
-原生 Render Blueprint 使用单实例、无磁盘、关闭自动部署；构建与启动脚本独立，启动由 exec 替换 shell 为唯一 Go 进程。TLS 由平台终止，应用使用明确的 HTTPS PUBLIC_ORIGIN（默认取平台外部 URL）校验同源，而不信任任意请求头。多个独立服务实例会拥有不同内存集群，因此不配置扩容。
+原生 Render Blueprint 使用单实例、无磁盘、关闭自动部署；构建与启动脚本独立，启动由 exec 替换 shell 为唯一 Go 进程。TLS 由平台终止，应用允许 PUBLIC_ORIGIN 缺失或为空来开放所有来源；显式配置时要求 HTTPS 并精确校验前端 Origin，不自动使用平台外部 URL。多个独立服务实例会拥有不同内存集群，因此不配置扩容。
 
 Docker 和 CI 工作流由用户取消；原生构建、生产启动语义及 Blueprint schema 只在本地验收，未声称线上部署已完成。具体操作、冷启动/重启的数据丢失与回退语义见[部署文档](./deployment.md)，证据见[交付验收](./acceptance.md)。
 
 ## 前后端分离部署扩展
 
-[render.split.yaml](../../render.split.yaml) 将静态页面与 API 分别部署：静态站点响应页面/资源并将 /api 反向重写至 Go Web Service。浏览器持有前端域名的 Cookie，后端以配置的前端 PUBLIC_ORIGIN 校验变更请求，正式 Get/Put、SSE、集群生命周期和单进程五个节点的核心均不变。后端 api 模式清空 STATIC_DIR，不依赖 Node 或前端构建；前端构建不调用 Go。
+[render.split.yaml](../../render.split.yaml) 将静态页面与 API 分别部署：静态站点响应页面/资源，浏览器通过构建时 `VITE_API_BASE_URL` 直连 Go Web Service 的 HTTP 与 SSE。Cookie 属于后端主机，后端仅在配置前端 PUBLIC_ORIGIN 时限制 CORS 并校验登录及变更请求，留空时允许所有来源，跨站 HTTPS 会话使用 `SESSION_SAME_SITE=none`，正式 Get/Put、SSE、集群生命周期和单进程五个节点的核心均不变。后端 api 模式清空 STATIC_DIR，不依赖 Node 或前端构建；前端构建不调用 Go。
 
 前端发布本身不重启后端；后端进程重建依旧清空数据和会话。API 转发的流式与缓存配置、模板实际域名填写、独立双进程浏览器验收及平台验证边界见[分离部署](./split-deployment.md)。

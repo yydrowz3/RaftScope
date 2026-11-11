@@ -26,7 +26,7 @@ test("guest shell, keyboard login, wrong password and logout", async () => {
   await userEvent.keyboard("{Enter}");
   await expect
     .element(screen.getByRole("alert"))
-    .toHaveTextContent("Sign in as administrator and operate from the same-origin page.");
+    .toHaveTextContent("Sign in as administrator from the configured frontend.");
   await expect.element(screen.getByLabelText("Administrator password")).toHaveValue("");
   await screen.getByLabelText("Administrator password").fill("secret");
   await screen.getByRole("button", { name: "Sign in", exact: true }).click();

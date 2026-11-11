@@ -9,13 +9,14 @@
 在仓库根目录执行；工具版本与通过记录见[验收清单](./acceptance.md)。
 
 ```bash
+cp -n demo/frontend/.env.example demo/frontend/.env
 make -C demo test
-make -C demo render-build
+VITE_API_BASE_URL=https://实际后端域名 make -C demo render-build
 make -C demo smoke
 make -C demo validate-render
 ```
 
-普通本地交互启动、密码输入与端口见[工程 README](../README.md#统一本地命令)。生产启动脚本要求 HTTPS Origin；本地 HTTP 开发使用普通二进制或 `make dev`。
+普通本地交互启动、密码输入与端口见[工程 README](../README.md#统一本地命令)。生产启动脚本允许 PUBLIC_ORIGIN 缺失或为空，非空时要求 HTTPS；本地 HTTP 开发使用普通二进制或 `make dev`。
 
 `render-build.sh` 检查 Node 20.19.2、pnpm 12.16.1，并通过 `GOTOOLCHAIN=go1.27.3` 选择构建工具链，再调用 Make 生成二进制与静态文件。Render 的平台 Go 版本会变化，所以应用构建使用 Go 自身的工具链选择机制；缺少该工具链时 Go 可能需要联网下载。[Render 语言版本说明](https://render.com/docs/language-support)、[Go 工具链选择](https://go.dev/doc/toolchain)
 
@@ -33,11 +34,13 @@ Blueprint 设置 `NODE_VERSION=20.19.2`。新 Render 构建环境若 Node 不匹
 | `PORT` | Blueprint 为 `10000`，监听 `0.0.0.0:$PORT` |
 | `STATIC_DIR` | `./build/web`，相对启动脚本选定的 demo 工作目录 |
 | `ADMIN_PASSWORD` | `sync: false`，创建服务时手工输入；没有默认值，不生成到前端 |
-| `PUBLIC_ORIGIN` | 默认取 `RENDER_EXTERNAL_URL`；自定义域名时设置为实际 `https://域名`，无尾斜线 |
-| Cookie | 生产启动脚本强制 `ALLOW_INSECURE_HTTP=false`；Secure / HttpOnly / SameSite=Strict，8 小时绝对期限 |
+| `PUBLIC_ORIGIN` | 默认未配置，允许所有来源；可选设置为前端 `https://域名` 以限制来源，无尾斜线；不从 RENDER_EXTERNAL_URL 补值 |
+| `VITE_API_BASE_URL` | 前端构建时必填的实际后端 origin，无 `/api`；一体部署也必须填写，修改后重新构建 |
+| `SESSION_SAME_SITE` | 默认 strict；跨站 HTTPS 部署使用 none，要求 Secure Cookie，非空 PUBLIC_ORIGIN 必须为 HTTPS |
+| Cookie | 生产启动脚本强制 `ALLOW_INSECURE_HTTP=false`；Secure / HttpOnly，SameSite 由 SESSION_SAME_SITE 选择，8 小时绝对期限 |
 | `TRUSTED_PROXY_CIDRS` | 默认空，忽略客户端转发 IP 头；只有确认实际代理网段后才显式配置 |
 
-Render 自动提供服务的 HTTPS `RENDER_EXTERNAL_URL`，启动脚本用它完成同源校验。不要用任意请求的转发头推断公开地址。[平台环境变量](https://render.com/docs/environment-variables)
+Render 提供的 HTTPS `RENDER_EXTERNAL_URL` 不再自动作为前端地址。PUBLIC_ORIGIN 未设置或为空时开放来源；设置时按前端实际 origin 精确匹配。已有实际 `.env` 保留原值，需删除或清空旧值才能启用开放模式。不要用任意请求的转发头推断公开地址。[平台环境变量](https://render.com/docs/environment-variables)
 
 未配置可信代理网段时，代理后的用户可能共享同一个登录限速 IP：每分钟最多 5 次登录尝试。不得为绕过限制而盲目信任所有地址。密码或 Cookie 不写入源码、`VITE_*`、日志或截图。
 
@@ -45,7 +48,7 @@ Render 自动提供服务的 HTTPS `RENDER_EXTERNAL_URL`，启动脚本用它完
 
 1. 用户将已验收提交推送到自己的 Git 仓库，授权 Render 读取该仓库。
 2. 在 Render 新建 Blueprint，选择仓库与分支，确认使用根目录 `render.yaml`。
-3. 检查单个免费 Go 服务和构建/启动命令，在提示处手动填写 `ADMIN_PASSWORD`；无需提前把密钥写入仓库。
+3. 检查单个免费 Go 服务和构建/启动命令，在提示处手动填写 `ADMIN_PASSWORD`，并在前端构建环境设置 `VITE_API_BASE_URL=https://实际后端域名`；无需提前把密钥写入仓库。
 4. 确认创建会触发平台构建与部署。等待实际构建与健康检查通过，再打开 HTTPS 地址。
 5. 匿名检查控制台与 `/about`，管理员登录后尝试 Put / Get，再开一个独立访客窗口观看共享结果。
 
@@ -66,9 +69,10 @@ Render 自动提供服务的 HTTPS `RENDER_EXTERNAL_URL`，启动脚本用它完
 | 现象 | 检查方向 |
 |---|---|
 | 构建失败 | 查看日志中实际 Node / pnpm / Go 版本、工具下载和 frozen lockfile 结果；不通过跳过类型或测试来发布 |
-| 进程立即退出 | 确认 STATIC_DIR 中有 index.html、PORT 为 1–65535，生产 PUBLIC_ORIGIN 为 HTTPS 且无路径 |
+| 进程立即退出 | 确认 STATIC_DIR 中有 index.html、PORT 为 1–65535，生产 PUBLIC_ORIGIN 如非空须为 HTTPS 且无路径 |
 | `/healthz` 正常但 KV 超时 | 查看节点与双向网络，是否失去多数派；正常健康检查不代表可提交 |
-| 管理操作 401 | 核对 HTTPS Cookie、会话是否因重启失效、PUBLIC_ORIGIN 与实际访问域名是否一致 |
+| 管理操作 401 | 核对 HTTPS Cookie、会话是否因重启失效、PUBLIC_ORIGIN 如已配置，是否与前端 origin 一致；跨站部署检查 SESSION_SAME_SITE=none 和浏览器第三方 Cookie 策略 |
+| CORS / 无法连接 | 核对构建时 VITE_API_BASE_URL 和后端 PUBLIC_ORIGIN，二者分别是后端与前端地址，且都包含正确端口 |
 | 503 ADMIN_UNAVAILABLE | 在运行时设置管理员密码后重新部署 |
 | 429 | 按错误码检查登录次数、KV 5/s/突发 10、16 在途或 20 SSE 上限；关闭多余页面并等待预算恢复 |
 | 演示中 SCENARIO_BUSY | 等待完成，或管理员取消并恢复；重置需确认且会清空共享数据 |

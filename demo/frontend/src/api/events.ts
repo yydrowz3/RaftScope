@@ -1,5 +1,6 @@
 import { useCluster } from "@/stores/cluster";
 import type { ClusterEvent, ClusterState } from "@/types/api";
+import { apiURL } from "./url";
 
 let source: EventSource | null = null;
 let users = 0;
@@ -87,7 +88,7 @@ function eventPayload(value: unknown): value is ClusterEvent {
 export function acquireEvents(): () => void {
   users++;
   if (!source) {
-    const current = new EventSource("/api/events");
+    const current = new EventSource(apiURL("/events"), { withCredentials: true });
     source = current;
     useCluster.getState().setConnection("connecting");
     const receive = (kind: "state" | "event" | "reset") => (message: Event) => {

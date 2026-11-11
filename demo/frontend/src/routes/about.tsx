@@ -67,7 +67,7 @@ function About() {
         </p>
         <p>
           {t(
-            "Administrators control the shared cluster; visitors observe. All application data is public. The server enforces access, same-origin, capacity and rate limits. An unknown write outcome does not mean failure; read again to verify.",
+            "Administrators control the shared cluster; visitors observe. All application data is public. The server enforces access, allowed origins, capacity and rate limits. An unknown write outcome does not mean failure; read again to verify.",
           )}
         </p>
         <p>
