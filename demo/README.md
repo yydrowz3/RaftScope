@@ -2,7 +2,7 @@
 
 RaftScope runs five independent Raft/RSM/versioned-KV nodes inside one Go process and exposes them through an interactive web console. Administrators control one shared cluster; anonymous visitors follow its topology, logs, KV replicas, and event timeline through Server-Sent Events (SSE).
 
-![RaftScope console](../docs/img/RaftScope.png)
+![RaftScope console](../docs/img/RaftScope-full.png)
 
 [Project overview](../README.md) · [Architecture](./docs/architecture.md) · [API reference](./docs/api.md)
 
