@@ -122,7 +122,7 @@ make -C src kvraft1
 - [演示指南](./demo/README.md)：环境搭建、实验、配置及验证命令。
 - [架构](./demo/docs/architecture.md)：共识、快照、可观测性与恢复。
 - [HTTP 与 SSE API](./demo/docs/api.md)：权限、版本、限制及错误语义。
-- [部署与运维](./demo/docs/deployment.md) / [分离部署](./demo/docs/split-deployment.md)：现有 Render 配置及其运行要求。
+- [部署与运维](./demo/docs/deployment.md) / [分离部署](./demo/docs/split-deployment.md)：同源与分离部署、Render 手动配置及运行要求。
 - [验收记录](./demo/docs/acceptance.md)：历史验证结果及其中说明的局限。
 
 

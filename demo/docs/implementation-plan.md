@@ -1,5 +1,7 @@
 # Lab 3/4 可视化演示项目与 Render 部署计划
 
+> 部署历史说明：文中的 Blueprint、API rewrite 和后端地址必填规则属于当时方案，当前已由可选 API base 的同源/直连模式替代；Render Blueprint 已移除。当前操作以[API 文档](./api.md#前端请求地址与凭据)及[部署指南](./deployment.md)为准，历史步骤与测试结果保留。
+
 > 历史计划：其中三节点范围已由默认五节点方案替代；当前实现见[架构说明](./architecture.md)，五节点验证结果见[验收记录](./acceptance.md)。原始计划与步骤记录保留。
 
 执行入口：[子计划索引与每步提交约定](./plans/README.md)。本计划拆为 8 份子计划、31 个步骤，按编号依次执行；每完成并验收一个步骤，立即创建一次符合英文提交规范的本地 Git 提交，再进入下一步。
@@ -267,4 +269,4 @@ Render 官方 Go 示例使用 SSE，可采用这一通信方式。[Render Go 示
 
 ## 后续扩展：前后端分离部署
 
-00–07 的单进程三节点核心和既有单服务交付保持成立。用户后续要求分别部署前端与后端，新增[分离部署说明](./split-deployment.md)与 [render.split.yaml](../../render.split.yaml)：前端 Static Site 通过同源 /api rewrite 访问独立 Go Web Service。后端无需 Node/前端构建，前端无需 Go，现有 Cookie 和 CSRF Origin 校验继续适用。独立构建、真实静态前端双会话 E2E 与双 Blueprint schema 检查记录在[扩展验收](./acceptance.md#后续扩展前后端分离部署)。该扩展不创建云服务，仍不实现 Docker 或 CI。
+00–07 的单进程三节点核心和既有单服务交付保持成立。用户后续要求分别部署前端与后端，新增[分离部署说明](./split-deployment.md)与 `render.split.yaml`（历史文件，当前已移除）：前端 Static Site 通过同源 /api rewrite 访问独立 Go Web Service。后端无需 Node/前端构建，前端无需 Go，现有 Cookie 和 CSRF Origin 校验继续适用。独立构建、真实静态前端双会话 E2E 与双 Blueprint schema 检查记录在[扩展验收](./acceptance.md#后续扩展前后端分离部署)。该扩展不创建云服务，仍不实现 Docker 或 CI。

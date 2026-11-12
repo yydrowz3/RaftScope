@@ -43,7 +43,20 @@ None 模式要求 Secure Cookie；PUBLIC_ORIGIN 可留空，非空时必须为 H
 
 ## 独立构建与上线配置
 
-在仓库根目录执行：
+当前不提供 Render Blueprint；在平台手动创建一个 Go API Web Service 和一个前端 Static Site。两者 Root Directory 均保持仓库根目录。
+
+| 平台字段 | API Web Service | 前端 Static Site |
+|---|---|---|
+| Build Command | `bash demo/scripts/render-build.sh backend` | `bash demo/scripts/render-build.sh frontend` |
+| Start Command | `bash demo/scripts/render-start.sh api` | 静态托管无需启动命令 |
+| Publish Directory | 不适用，运行 `demo/build/demo` | `demo/frontend/dist` |
+| Health Check Path | `/healthz` | 不适用 |
+| 构建环境 | Go 工具链由脚本固定 | `NODE_VERSION=20.19.2`、`VITE_API_BASE_URL=https://实际后端域名` |
+| 后端运行环境 | `ADMIN_PASSWORD`，按需设置 `PUBLIC_ORIGIN`、`SESSION_SAME_SITE`，端口使用平台提供值 | 不设置后端密码 |
+
+保持一个后端实例以共享同一内存集群，套餐及自动部署策略在平台自行设置。工具准备规则和后端默认端口见[部署指南](./deployment.md#配置与运行时变量)；这些字段不是仓库已经应用到线上的配置。
+
+如需在本地分别构建，在仓库根目录执行：
 
 ```bash
 bash demo/scripts/render-build.sh backend
@@ -52,7 +65,7 @@ VITE_API_BASE_URL=https://实际后端域名 bash demo/scripts/render-build.sh f
 
 后端使用 `bash demo/scripts/render-start.sh api` 启动，健康检查 `/healthz`；api 模式允许 PUBLIC_ORIGIN 缺失或为空，非空时须为 HTTPS；它不会从 RENDER_EXTERNAL_URL 补值，始终强制 Secure Cookie，清空 STATIC_DIR，不提供页面与资源。前端发布目录为 `demo/frontend/dist`，构建不需要 Go 或管理员密码。构建工具版本检查仍由脚本负责。
 
-先取得后端的实际公开地址，再以该地址构建前端；后端 PUBLIC_ORIGIN 默认留空以允许所有来源，也可取得前端地址后配置为该前端 origin 来限制来源。独立站点同时配置 SESSION_SAME_SITE=none。静态托管只需让 `/about` 回退到 `/index.html`，缺失 assets 返回 404；删除旧 `/api` rewrite。已有部署迁移后，用户需要重新登录以获得后端主机的 Cookie。
+先取得后端的实际公开地址，再以该地址构建前端；后端 PUBLIC_ORIGIN 默认留空以允许所有来源，也可取得前端地址后配置为该前端 origin 来限制来源。独立站点同时配置 SESSION_SAME_SITE=none。在静态站点添加 `/about` → `/index.html` 的页面 rewrite，缺失 assets 返回 404；该直连模式删除旧 `/api` rewrite，API 和 SSE 直接访问后端 origin。已有部署迁移后，用户需要重新登录以获得后端主机的 Cookie。
 
 域名变化时更新前端 VITE_API_BASE_URL；若已配置后端 PUBLIC_ORIGIN，也同步更新，重新构建前端并重启后端。前后端契约发生变化时协调发布。Go 一体部署仍受支持，此时删除或清空构建环境和 dotenv 中的 VITE_API_BASE_URL，前端使用同源 `/api/...`，无需绑定公开域名。
 
@@ -62,8 +75,17 @@ VITE_API_BASE_URL=https://实际后端域名 bash demo/scripts/render-build.sh f
 cp -n demo/frontend/.env.example demo/frontend/.env
 make -C demo test-e2e
 make -C demo test-e2e-split
+(cd demo/frontend && pnpm test:e2e:same-origin)
 ```
 
-两套测试串行运行，各自管理真实 Go API（localhost:18080）与前端（localhost:4173），均不使用 API 代理。普通 E2E 使用开发前端，split E2E 使用已构建静态产物；测试显式注入后端地址，不依赖开发者的本地 dotenv。预览只处理 /about 页面回退，不作为生产服务器。
+三套测试串行运行，不复用已有服务，均不使用 API 代理：
 
-验证包括浏览器 HTTP/SSE 的实际目标 origin、登录和刷新后的会话、注销、匿名观察、KV 操作、节点控制、四个演示与取消、SSE 重连、静态 assets 与错误路径。测试密码随机生成，不保存会话文件、截图、视频或 trace。None/Secure Cookie 属性与配置约束由后端测试覆盖；本地 HTTP E2E 不等同于独立 HTTPS 站点或实际浏览器第三方 Cookie 策略验收。
+| 测试 | 页面 / API | 构建时配置 |
+|---|---|---|
+| 普通 E2E | Vite 开发前端 `localhost:4173`，Go API `localhost:18080` | 显式后端 origin |
+| split E2E | 已构建静态预览 `localhost:4173`，Go API `localhost:18080` | 显式后端 origin |
+| same-origin E2E | Go 在 `localhost:18080` 同时提供页面、HTTP API 和 SSE | 显式空值，覆盖 dotenv |
+
+预览只处理 `/about` 页面回退，不作为生产服务器。`make -C demo test` 只包含普通 E2E，另外两套需单独执行；以上命令是验证入口，不表示本次文档更新重新运行了这些测试。
+
+普通和 split E2E 验证包括浏览器 HTTP/SSE 的实际目标 origin、登录和刷新后的会话、注销、匿名观察、KV 操作、节点控制、四个演示与取消、SSE 重连、静态 assets 与错误路径。测试密码随机生成，不保存会话文件、截图、视频或 trace。同源冒烟另检查 Go 页面、匿名 SSE、同源请求、登录刷新、KV 写入读取和注销。None/Secure Cookie 属性与配置约束由后端测试覆盖；本地 HTTP E2E 不等同于独立 HTTPS 站点或实际浏览器第三方 Cookie 策略验收。

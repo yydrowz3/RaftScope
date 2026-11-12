@@ -191,10 +191,10 @@ go mod verify
 
 `STATIC_DIR` 为空时保持 API 开发模式。设置为前端构建目录后，启动时校验 `index.html`；Go 同源提供静态文件与客户端路由回退，缺失资源、目录列表及未知 API 不会返回首页。`/healthz` 始终独立于集群与静态页面。
 
-从仓库根目录执行 `make -C demo build` 输出无 CGO 的 `demo/build/demo` 与 `demo/build/web`，`make -C demo smoke` 验证页面、权限/KV、20 个真实 SSE、无多数派健康检查、SIGTERM 任务归零及新进程的 clusterId/会话清空。构建使用 Go 1.27.3；本地二进制已验证。Docker 与 CI 工作流按用户要求取消。原生 Render 配置、构建/启动脚本和[部署说明](../docs/deployment.md)已完成；验证证据见[验收清单](../docs/acceptance.md)。
+从仓库根目录执行 `VITE_API_BASE_URL= make -C demo build`，覆盖前端 dotenv 中的旧 API base 以使用同源请求，输出无 CGO 的 `demo/build/demo` 与 `demo/build/web`，`make -C demo smoke` 验证页面、权限/KV、20 个真实 SSE、无多数派健康检查、SIGTERM 任务归零及新进程的 clusterId/会话清空。构建使用 Go 1.27.3；本地二进制已验证。Docker 与 CI 工作流按用户要求取消。当前保留原生构建/启动脚本，Render Blueprint 已移除，平台需手动创建服务；配置步骤见[部署说明](../docs/deployment.md)，历史验证证据见[验收清单](../docs/acceptance.md)。
 
 生产使用 `bash demo/scripts/render-start.sh`（从仓库根目录）：它保留 PUBLIC_ORIGIN 的缺失、空值或显式配置，不使用 RENDER_EXTERNAL_URL 补值；非空 PUBLIC_ORIGIN 要求 HTTPS，始终强制 Secure Cookie，设置静态目录并 exec Go。脚本已做本地实际启动验证，未执行 Render 上线。普通本地 HTTP 使用 `make -C demo dev` 或显式设置 STATIC_DIR / ALLOW_INSECURE_HTTP 的二进制启动方式。
 
 ## 独立 API 部署
 
-`bash demo/scripts/render-build.sh backend` 只使用 Go 和 Make 构建；`bash demo/scripts/render-start.sh api` 清空 STATIC_DIR；PUBLIC_ORIGIN 可省略或留空以允许所有来源，显式设置时要求 HTTPS。后端只提供 health/API，页面与资源均为 404。前端构建时指定 `VITE_API_BASE_URL=https://后端域名`，浏览器直接访问后端。后端仅在配置 `PUBLIC_ORIGIN` 时限制来源；跨站 HTTPS 登录设置 `SESSION_SAME_SITE=none`，仍保留 HttpOnly/Secure。部署步骤与两个真实进程的 E2E 见[分离部署文档](../docs/split-deployment.md)。
+`bash demo/scripts/render-build.sh backend` 只使用 Go 和 Make 构建；`bash demo/scripts/render-start.sh api` 清空 STATIC_DIR；PUBLIC_ORIGIN 可省略或留空以允许所有来源，显式设置时要求 HTTPS。后端只提供 `/healthz` 和 `/api/...`，页面与资源均为 404。前端构建时指定 `VITE_API_BASE_URL=https://后端域名`，浏览器直接访问后端。后端仅在配置 `PUBLIC_ORIGIN` 时限制来源；跨站 HTTPS 登录设置 `SESSION_SAME_SITE=none`，仍保留 HttpOnly/Secure。部署步骤与两个真实进程的 E2E 见[分离部署文档](../docs/split-deployment.md)。

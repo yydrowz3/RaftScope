@@ -137,12 +137,12 @@ Cluster 最多持有一个 scenarioRun。启动在 lifecycle → control 的顺�
 
 Go 进程从 `STATIC_DIR` 读取前端 index.html；设置目录但缺少首页会在启动阶段报错。普通页面路由回退到首页，资源路径和未知 API 不会回退，健康路由始终由后端处理。运行产物是无 CGO 的二进制与前端 dist；VITE_API_BASE_URL 缺失、为空或纯空白时，浏览器通过同源 `/api/...` 请求 HTTP 与 SSE，构建产物无需绑定域名。配置有效后端 origin 时，浏览器直连该地址；开发模式的 Vite 不代理 API，双端口开发需指定后端地址。
 
-原生 Render Blueprint 使用单实例、无磁盘、关闭自动部署；构建与启动脚本独立，启动由 exec 替换 shell 为唯一 Go 进程。TLS 由平台终止，应用允许 PUBLIC_ORIGIN 缺失或为空来开放所有来源；显式配置时要求 HTTPS 并精确校验前端 Origin，不自动使用平台外部 URL。多个独立服务实例会拥有不同内存集群，因此不配置扩容。
+当前不提供 Render Blueprint；平台需手动设置单个后端实例，套餐、磁盘和自动部署策略不由仓库配置。构建与启动脚本独立，启动由 exec 替换 shell 为唯一 Go 进程。TLS 由平台终止，应用允许 PUBLIC_ORIGIN 缺失或为空来开放所有来源；显式配置时要求 HTTPS 并精确校验前端 Origin，不自动使用平台外部 URL。多个独立服务实例会拥有不同内存集群，因此不配置扩容。
 
-Docker 和 CI 工作流由用户取消；原生构建、生产启动语义及 Blueprint schema 只在本地验收，未声称线上部署已完成。具体操作、冷启动/重启的数据丢失与回退语义见[部署文档](./deployment.md)，证据见[交付验收](./acceptance.md)。
+Docker 和 CI 工作流不在当前交付中；历史 Blueprint schema 验收只对应当时的文件版本，不能用于当前已删除模板的仓库。原生脚本及本地验证不能证明实际线上配置。具体操作、冷启动/重启的数据丢失与回退语义见[部署文档](./deployment.md)，证据见[交付验收](./acceptance.md)。
 
 ## 前后端分离部署扩展
 
-[render.split.yaml](../../render.split.yaml) 将静态页面与 API 分别部署：静态站点响应页面/资源，浏览器通过构建时 `VITE_API_BASE_URL` 直连 Go Web Service 的 HTTP 与 SSE。Cookie 属于后端主机，后端仅在配置前端 PUBLIC_ORIGIN 时限制 CORS 并校验登录及变更请求，留空时允许所有来源，跨站 HTTPS 会话使用 `SESSION_SAME_SITE=none`，正式 Get/Put、SSE、集群生命周期和单进程五个节点的核心均不变。后端 api 模式清空 STATIC_DIR，不依赖 Node 或前端构建；前端构建不调用 Go。
+通过平台手动创建静态站点与 API Web Service，将静态页面与 API 分别部署：静态站点响应页面/资源，浏览器通过构建时 `VITE_API_BASE_URL` 直连 Go Web Service 的 HTTP 与 SSE。Cookie 属于后端主机，后端仅在配置前端 PUBLIC_ORIGIN 时限制 CORS 并校验登录及变更请求，留空时允许所有来源，跨站 HTTPS 会话使用 `SESSION_SAME_SITE=none`，正式 Get/Put、SSE、集群生命周期和单进程五个节点的核心均不变。后端 api 模式清空 STATIC_DIR，不依赖 Node 或前端构建；前端构建不调用 Go。
 
-前端发布本身不重启后端；后端进程重建依旧清空数据和会话。API 转发的流式与缓存配置、模板实际域名填写、独立双进程浏览器验收及平台验证边界见[分离部署](./split-deployment.md)。
+前端发布本身不重启后端；后端进程重建依旧清空数据和会话。实际域名、跨域 Cookie 策略、同源/分离浏览器验证及平台验证边界见[分离部署](./split-deployment.md)。

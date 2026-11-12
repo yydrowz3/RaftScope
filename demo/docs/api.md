@@ -17,6 +17,37 @@
 - 请求体最多 8 KiB；键非空、最多 256 UTF-8 字节；值可为空、最多 1 KiB；KV 最多 100 键。
 - 成功响应均为 `200`，包含控制操作和注销。成功 Get/Put 表示已多数派提交并应用；控制调用成功不表示重新选举或追赶已经完成。
 
+## 前端请求地址与凭据
+
+HTTP 和 SSE 共用一个构建时的 API base，后端接口路径和权限不随部署方式改变：
+
+| `VITE_API_BASE_URL` | HTTP 示例 | SSE 示例 |
+|---|---|---|
+| 未设置、空字符串或纯空白 | `/api/auth/session` | `/api/events` |
+| `https://api.example.com` | `https://api.example.com/api/auth/session` | `https://api.example.com/api/events` |
+
+同源示例（由 Go 或已配置的反向代理提供 API）：
+
+```ts
+fetch("/api/auth/session", { credentials: "include" });
+const events = new EventSource("/api/events", { withCredentials: true });
+```
+
+分离部署示例（前端构建时指定 `VITE_API_BASE_URL=https://api.example.com`）：
+
+```ts
+fetch("https://api.example.com/api/auth/session", { credentials: "include" });
+const events = new EventSource("https://api.example.com/api/events", {
+  withCredentials: true,
+});
+```
+
+两种模式都携带后端会话 Cookie。跨 origin 时还需满足下文 CORS 与 Cookie 策略；跨 origin 不等于跨站，同一主域名下的 HTTPS 子域名可以是同站点。`/healthz` 是后端 origin 下的独立路径，不在 `/api` 下。
+
+非空配置必须为 http(s) origin，不能包含 `/api`、其他路径、用户凭据、查询或片段；前后空白及末尾斜线会移除，非法非空值在 Vite 开发启动和构建时直接报错，不回退同源。Vite 的进程环境变量优先于 dotenv 配置；修改变量后重启开发服务或重新构建、发布静态产物，修改后端运行时变量不能改变已有前端产物的请求地址。
+
+一体部署可显式清空构建变量以覆盖旧 dotenv 值。普通 `make dev` 在变量缺失时注入本地后端 origin，保持双端口开发；直接启动 Vite 时没有 API 代理，空配置只会请求 Vite 所在 origin。具体命令见[部署指南](./deployment.md)。
+
 ## 路由、请求和响应
 
 `—` 表示不需要请求体。类型名对应 Go/TypeScript DTO；路径参数 `id` 是节点 ID。
@@ -45,7 +76,7 @@
 匿名或失效会话返回 authenticated=false、expiresAt=null。未配置 `ADMIN_PASSWORD` 时会话查询仍成功并返回 adminConfigured=false；登录及管理接口返回 `ADMIN_UNAVAILABLE`。不设置默认密码。
 Cookie 使用 HttpOnly，默认 SameSite=Strict，生产启用 Secure，绝对有效期 8 小时；`SESSION_SAME_SITE=none` 支持跨站 HTTPS 部署，要求 Secure Cookie，非空 PUBLIC_ORIGIN 必须为 HTTPS。仅配置 PUBLIC_ORIGIN 时，登录和变更接口检查前端 Origin；未设置或为空时允许所有来源，包含 null 和无 Origin 请求，密码与会话鉴权保持不变。密码和 Cookie 不进入日志或前端持久化存储。
 
-前端未设置 `VITE_API_BASE_URL`、设置为空字符串或纯空白时，HTTP 与 SSE 使用同源 `/api/...`；配置非空值时，该值必须是有效后端 origin，二者直接访问该地址的 `/api/...`，均启用凭据。未设置或清空后端 `PUBLIC_ORIGIN` 时，API CORS 回显任意非空请求 Origin；配置后仅允许该 origin。返回 Access-Control-Allow-Origin、Access-Control-Allow-Credentials: true 和 Vary: Origin，错误与 SSE 响应同样生效。预检无需会话，允许 GET/HEAD/POST/PUT/DELETE 与 Content-Type、Last-Event-ID，合法返回 204，来源、方法或请求头不合法返回 403。无 Origin 的普通请求不添加 CORS 允许头；开放模式中不做来源限制，仍执行会话鉴权。缺失 Origin 的预检返回 403。
+未设置或清空后端 `PUBLIC_ORIGIN` 时，API CORS 回显任意非空请求 Origin；配置后仅允许该 origin。返回 Access-Control-Allow-Origin、Access-Control-Allow-Credentials: true 和 Vary: Origin，错误与 SSE 响应同样生效。预检无需会话，允许 GET/HEAD/POST/PUT/DELETE 与 Content-Type、Last-Event-ID，合法返回 204，来源、方法或请求头不合法返回 403。无 Origin 的普通请求不添加 CORS 允许头；开放模式中不做来源限制，仍执行会话鉴权。缺失 Origin 的预检返回 403。
 
 `KVValue` 为 `{value:string,version:Version}`。
 `KVResponse` 为 `{clusterId:string,requestId:string,key:string,value:string,version:Version,durationMs:number}`。
@@ -175,13 +206,13 @@ data: {"clusterId":"cluster-example","sequence":1,"time":"2026-11-04T00:00:00Z",
 - 每 15 秒发送 `: heartbeat` 注释及空行，flush 后保持连接；注释不改变状态、不消耗事件序号。
 - 最多 20 条 SSE 连接；超额在响应头开始前返回 `429 + RATE_LIMITED`。慢客户端队列（8 个批次）满时断开，不阻塞共识，浏览器重连重新获取完整状态。重置时丢弃尚未发送的旧批次，发送 reset 后结束旧订阅，自动重连可获取新集群历史。每次流写入最多 2 秒。
 - state/reset 没有事件序号。收到任一新 clusterId 都清空旧数据；断开时保留最后快照并标记过期。
-- HTTP 与 SSE 共用配置的后端 origin 和 Cookie，跨源请求显式携带凭据；SSE 集群状态只进入 Zustand，会话及 HTTP 操作状态由 Query 管理。
+- HTTP 与 SSE 按所选模式共用同源或指定后端 origin 和 Cookie，跨源请求显式携带凭据；SSE 集群状态只进入 Zustand，会话及 HTTP 操作状态由 Query 管理。
 
 SSE 的 state/reset 帧附带 `retry: 1000` 重连间隔提示；浏览器仍可因离线等原因退避。集群重置会发送完整 reset 帧并关闭旧订阅，自动重连后取得最新完整状态。
 
 ## 静态页面与运行时配置
 
-设置 `STATIC_DIR` 后，Go 同源提供前端页面；`/about` 等客户端路由可直接访问，缺失静态资源和未知 `/api` 路径返回 404，不返回首页。`/healthz` 始终走独立后端路由。未设置 STATIC_DIR 时仍提供 API，前端通过 VITE_API_BASE_URL 直连。
+设置 `STATIC_DIR` 后，Go 同源提供前端页面；`/about` 等客户端路由可直接访问，缺失静态资源和未知 `/api` 路径返回 404，不返回首页。`/healthz` 始终走独立后端路由。未设置 STATIC_DIR 时仍提供 API；独立静态站点通常通过 VITE_API_BASE_URL 直连，若使用同源模式则需要部署方自行配置 API 反向代理。
 
 PORT、管理员密码、生产 PUBLIC_ORIGIN / Secure Cookie 与反向代理配置见[部署文档](./deployment.md#配置与运行时变量)。本地 HTTP 与生产 HTTPS 启动方式不同，不在前端保存密码或 Cookie 内容。
 

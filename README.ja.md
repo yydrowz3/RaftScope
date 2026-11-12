@@ -122,7 +122,7 @@ make -C src kvraft1
 - [デモガイド](./demo/README.md)：セットアップ、実験、設定、検証コマンド。
 - [アーキテクチャ](./demo/docs/architecture.md)：合意形成、スナップショット、可観測性、復旧。
 - [HTTP・SSE API](./demo/docs/api.md)：権限、バージョン、制限、エラーの意味。
-- [デプロイと運用](./demo/docs/deployment.md) / [分離デプロイ](./demo/docs/split-deployment.md)：既存の Render 設定とその運用要件。
+- [デプロイと運用](./demo/docs/deployment.md) / [分離デプロイ](./demo/docs/split-deployment.md)：同一オリジン・分離デプロイ、Render の手動設定と運用要件。
 - [受け入れ検証の記録](./demo/docs/acceptance.md)：過去の検証結果と、記録に明記された制約。
 
 

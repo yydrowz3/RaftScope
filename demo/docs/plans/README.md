@@ -1,5 +1,7 @@
 # 子计划索引与执行约定
 
+> 部署历史说明：文中的 Blueprint、API rewrite 和后端地址必填规则属于当时方案，当前已由可选 API base 的同源/直连模式替代；Render Blueprint 已移除。当前操作以[API 文档](../api.md#前端请求地址与凭据)及[部署指南](../deployment.md)为准，历史步骤与测试结果保留。
+
 > 历史计划：其中三节点范围已由默认五节点方案替代；当前实现见[架构说明](../architecture.md)，五节点验证结果见[验收记录](../acceptance.md)。原始计划与步骤记录保留。
 
 依据 [总计划](../implementation-plan.md) 拆分，提交格式参考 [commit-conventions.md](../../../docs/commit-conventions.md)。提交规范用于规定 message 格式；每步提交的授权来自用户本次要求。
@@ -187,6 +189,6 @@ Validation:
 
 ## 后续扩展：前后端分离部署
 
-用户在 00–07 完成后追加分别部署前后端的要求。扩展保留原单服务方式，新增一个 Go API Web Service 与一个前端 Static Site 的[两服务配置](../../../render.split.yaml)和[操作说明](../split-deployment.md)。API 通过前端同源 rewrite 转发，继续采用 host-only/Secure/Strict Cookie；不增加跨站 token 持久化或任意来源 CORS。
+用户在 00–07 完成后追加分别部署前后端的要求。扩展保留原单服务方式，新增一个 Go API Web Service 与一个前端 Static Site 的两服务配置（历史文件 `render.split.yaml`，当前已移除）和[操作说明](../split-deployment.md)。API 通过前端同源 rewrite 转发，继续采用 host-only/Secure/Strict Cookie；不增加跨站 token 持久化或任意来源 CORS。
 
 backend/frontend 独立构建、api-only 启动、静态前端与真实 API 的 2 个双会话 E2E、两个 Blueprint schema 及原有 `make -C demo test smoke` 回归（33 组件 / 2 个原有 E2E）已通过；完整记录见[扩展验收](../acceptance.md#后续扩展前后端分离部署)。扩展提交在 Git 历史中以 `Plan-Extension: split-deployment` 标识。Render 实际网络/服务创建未执行；Docker/CI 继续取消。
