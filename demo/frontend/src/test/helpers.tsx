@@ -24,7 +24,7 @@ export function json(value: unknown, status = 200) {
   });
 }
 export function requestPath(input: RequestInfo | URL): string {
-  const url = new URL(String(input));
+  const url = new URL(String(input), window.location.origin);
   return url.pathname + url.search;
 }
 export function mockAPI(initial = guest) {

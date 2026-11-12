@@ -6,10 +6,12 @@ import { mockStream, stream } from "@/test/stream";
 
 afterEach(() => vi.unstubAllGlobals());
 
+test.each([undefined, "", " ", "\t\n"])(
+  "defaults empty backend origin %s to same-origin requests",
+  (value) => expect(parseApiBaseURL(value)).toBe(""),
+);
+
 test.each([
-  undefined,
-  "",
-  " ",
   "/api",
   "localhost:8080",
   "ftp://api.test",
@@ -29,7 +31,7 @@ test("normalizes backend origins and trailing slashes", () => {
   expect(parseApiBaseURL("https://API.example.com/")).toBe("https://api.example.com");
 });
 
-test("HTTP and SSE target the configured origin with credentials", async () => {
+test("HTTP and SSE use the configured base or same-origin paths with credentials", async () => {
   const base = parseApiBaseURL(import.meta.env.VITE_API_BASE_URL);
   const fetcher = vi.fn().mockResolvedValue(new Response('{"ok":true}'));
   vi.stubGlobal("fetch", fetcher);

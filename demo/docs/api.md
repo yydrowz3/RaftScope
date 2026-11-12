@@ -45,7 +45,7 @@
 匿名或失效会话返回 authenticated=false、expiresAt=null。未配置 `ADMIN_PASSWORD` 时会话查询仍成功并返回 adminConfigured=false；登录及管理接口返回 `ADMIN_UNAVAILABLE`。不设置默认密码。
 Cookie 使用 HttpOnly，默认 SameSite=Strict，生产启用 Secure，绝对有效期 8 小时；`SESSION_SAME_SITE=none` 支持跨站 HTTPS 部署，要求 Secure Cookie，非空 PUBLIC_ORIGIN 必须为 HTTPS。仅配置 PUBLIC_ORIGIN 时，登录和变更接口检查前端 Origin；未设置或为空时允许所有来源，包含 null 和无 Origin 请求，密码与会话鉴权保持不变。密码和 Cookie 不进入日志或前端持久化存储。
 
-前端通过必填 `VITE_API_BASE_URL` 指定后端 origin，HTTP 与 SSE 直接访问该地址的 `/api/...`，均启用凭据。未设置或清空后端 `PUBLIC_ORIGIN` 时，API CORS 回显任意非空请求 Origin；配置后仅允许该 origin。返回 Access-Control-Allow-Origin、Access-Control-Allow-Credentials: true 和 Vary: Origin，错误与 SSE 响应同样生效。预检无需会话，允许 GET/HEAD/POST/PUT/DELETE 与 Content-Type、Last-Event-ID，合法返回 204，来源、方法或请求头不合法返回 403。无 Origin 的普通请求不添加 CORS 允许头；开放模式中不做来源限制，仍执行会话鉴权。缺失 Origin 的预检返回 403。
+前端未设置 `VITE_API_BASE_URL`、设置为空字符串或纯空白时，HTTP 与 SSE 使用同源 `/api/...`；配置非空值时，该值必须是有效后端 origin，二者直接访问该地址的 `/api/...`，均启用凭据。未设置或清空后端 `PUBLIC_ORIGIN` 时，API CORS 回显任意非空请求 Origin；配置后仅允许该 origin。返回 Access-Control-Allow-Origin、Access-Control-Allow-Credentials: true 和 Vary: Origin，错误与 SSE 响应同样生效。预检无需会话，允许 GET/HEAD/POST/PUT/DELETE 与 Content-Type、Last-Event-ID，合法返回 204，来源、方法或请求头不合法返回 403。无 Origin 的普通请求不添加 CORS 允许头；开放模式中不做来源限制，仍执行会话鉴权。缺失 Origin 的预检返回 403。
 
 `KVValue` 为 `{value:string,version:Version}`。
 `KVResponse` 为 `{clusterId:string,requestId:string,key:string,value:string,version:Version,durationMs:number}`。

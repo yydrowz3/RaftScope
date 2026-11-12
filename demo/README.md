@@ -51,18 +51,18 @@ To use different ports, run from the repository root:
 PORT=8081 WEB_PORT=5174 VITE_API_BASE_URL=http://localhost:8081 make -C demo dev
 ```
 
-The ports must be different. Use the printed `localhost` console URL: the script sets local HTTP cookies and API-only backend mode to match those ports. It preserves `PUBLIC_ORIGIN` from the environment or backend dotenv; leave it empty to allow all frontend origins, or update an explicit origin when changing the frontend port. The backend URL uses Vite dotenv/environment precedence; only when absent does the launcher inject `http://localhost:$PORT`. Explicitly empty values fail frontend startup. Port overrides for this command come from shell environment variables.
+The ports must be different. Use the printed `localhost` console URL: the script sets local HTTP cookies and API-only backend mode to match those ports. It preserves `PUBLIC_ORIGIN` from the environment or backend dotenv; leave it empty to allow all frontend origins, or update an explicit origin when changing the frontend port. The backend URL uses Vite dotenv/environment precedence; only when absent does the launcher inject `http://localhost:$PORT`. Explicitly empty values select same-origin requests; Vite does not proxy the API, so dual-port development needs a backend origin. Port overrides for this command come from shell environment variables.
 
 ### Run the packaged application
 
 After creating `.env` and setting the password as above, run from the repository root:
 
 ```bash
-VITE_API_BASE_URL=http://localhost:8080 make -C demo build
+VITE_API_BASE_URL= make -C demo build
 (cd demo/backend && STATIC_DIR=../build/web PUBLIC_ORIGIN=http://localhost:8080 ALLOW_INSECURE_HTTP=true ../build/demo)
 ```
 
-Open [http://localhost:8080](http://localhost:8080). The build produces `demo/build/demo` and `demo/build/web/`; one Go process serves the API and frontend. Running from `demo/backend` lets the executable load the same `.env`. The explicit origin and static path override the development defaults in that file.
+Open [http://localhost:8080](http://localhost:8080). The build produces `demo/build/demo` and `demo/build/web/`; one Go process serves the API and frontend. Running from `demo/backend` lets the executable load the same `.env`. The explicit origin and static path override the development defaults in that file. The empty build-time API base overrides frontend dotenv settings and keeps browser requests on the Go service origin.
 
 `/about` supports direct navigation and refresh. Missing assets and unknown API routes return 404. [http://localhost:8080/healthz](http://localhost:8080/healthz) checks HTTP service liveness independently of the leader, majority, or administrator configuration.
 
@@ -79,10 +79,10 @@ The backend loads an optional `.env` from its **current working directory** befo
 | `TRUSTED_PROXY_CIDRS` | Empty by default; only explicitly trusted proxy networks may supply forwarded client IPs. |
 | `STATIC_DIR` | Empty for API-only mode. Otherwise a path relative to the working directory, containing the frontend `index.html`. |
 | `WEB_PORT` | Development launcher only; defaults to `5173`. |
-| `VITE_API_BASE_URL` | Required frontend build/dev setting in `frontend/.env`: backend http(s) origin without `/api`; e.g. `http://localhost:8080`. Trailing slashes are removed. Rebuild after changing the production address. |
+| `VITE_API_BASE_URL` | Optional frontend build/dev setting: unset, empty, or whitespace uses same-origin `/api/...`; otherwise use a backend http(s) origin without `/api`, e.g. `http://localhost:8080`. Invalid nonempty values fail startup/build. Trailing slashes are removed. Rebuild after changing it. |
 | `SESSION_SAME_SITE` | Backend setting: `strict` (default) or `none`. Cross-site HTTPS deployments use `none`, which requires secure cookies and, if configured, an HTTPS `PUBLIC_ORIGIN`. |
 
-Administrator sessions use HttpOnly cookies, SameSite=Strict by default, Secure outside local HTTP, with an eight-hour absolute lifetime. Mutating endpoints validate the browser origin only when `PUBLIC_ORIGIN` is configured. Passwords belong in backend configuration; frontend fetch and EventSource connect directly to `${VITE_API_BASE_URL}/api/...` with credentials. When `PUBLIC_ORIGIN` is empty, CORS echoes any nonempty request Origin with credentials; a configured value permits only that frontend. Password and session checks apply in both modes. Cross-site HTTPS deployments can set `SESSION_SAME_SITE=none`; browser third-party-cookie policies may still restrict login.
+Administrator sessions use HttpOnly cookies, SameSite=Strict by default, Secure outside local HTTP, with an eight-hour absolute lifetime. Mutating endpoints validate the browser origin only when `PUBLIC_ORIGIN` is configured. Passwords belong in backend configuration; frontend fetch and EventSource use same-origin `/api/...` when the backend address is empty, or connect directly to `${VITE_API_BASE_URL}/api/...` when configured, with credentials. When `PUBLIC_ORIGIN` is empty, CORS echoes any nonempty request Origin with credentials; a configured value permits only that frontend. Password and session checks apply in both modes. Cross-site HTTPS deployments can set `SESSION_SAME_SITE=none`; browser third-party-cookie policies may still restrict login.
 
 ## Using the console
 
@@ -181,7 +181,7 @@ The repository includes two native Render configurations:
 
 Both use one backend instance with in-memory data. Set `ADMIN_PASSWORD` in the backend service's runtime environment. The production start script forces secure cookies and accepts an absent or empty `PUBLIC_ORIGIN` for open origin access. An explicitly configured origin must use HTTPS. It does not infer the frontend origin from `RENDER_EXTERNAL_URL`.
 
-Set frontend build-time `VITE_API_BASE_URL` to the backend origin, and optionally set backend runtime `PUBLIC_ORIGIN` to the frontend origin to restrict access; leaving it empty allows all origins. Use `SESSION_SAME_SITE=none` with secure cookies for cross-site HTTPS deployment. API rewrites are no longer needed. A combined deployment also requires the actual backend origin at frontend build time. Build and release frontend and backend together when their API contract changes.
+For split deployment, set frontend build-time `VITE_API_BASE_URL` to the backend origin, and optionally set backend runtime `PUBLIC_ORIGIN` to the frontend origin to restrict access; leaving it empty allows all origins. Use `SESSION_SAME_SITE=none` with secure cookies for cross-site HTTPS deployment. API rewrites are no longer needed. For a combined deployment, remove or clear `VITE_API_BASE_URL` in the build environment and dotenv files to use same-origin requests. Build and release frontend and backend together when their API contract changes.
 
 The build script supports `all` (default), `backend`, and `frontend` modes. For example, run from the repository root:
 

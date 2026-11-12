@@ -11,7 +11,7 @@
 ```bash
 cp -n demo/frontend/.env.example demo/frontend/.env
 make -C demo test
-VITE_API_BASE_URL=https://实际后端域名 make -C demo render-build
+VITE_API_BASE_URL= make -C demo render-build
 make -C demo smoke
 make -C demo validate-render
 ```
@@ -35,7 +35,7 @@ Blueprint 设置 `NODE_VERSION=20.19.2`。新 Render 构建环境若 Node 不匹
 | `STATIC_DIR` | `./build/web`，相对启动脚本选定的 demo 工作目录 |
 | `ADMIN_PASSWORD` | `sync: false`，创建服务时手工输入；没有默认值，不生成到前端 |
 | `PUBLIC_ORIGIN` | 默认未配置，允许所有来源；可选设置为前端 `https://域名` 以限制来源，无尾斜线；不从 RENDER_EXTERNAL_URL 补值 |
-| `VITE_API_BASE_URL` | 前端构建时必填的实际后端 origin，无 `/api`；一体部署也必须填写，修改后重新构建 |
+| `VITE_API_BASE_URL` | 前端构建时可选；未设置、空字符串或纯空白使用同源 `/api/...`，一体部署删除或清空（包括 dotenv 中的值）；分离部署填写实际后端 origin，无 `/api`，修改后重新构建 |
 | `SESSION_SAME_SITE` | 默认 strict；跨站 HTTPS 部署使用 none，要求 Secure Cookie，非空 PUBLIC_ORIGIN 必须为 HTTPS |
 | Cookie | 生产启动脚本强制 `ALLOW_INSECURE_HTTP=false`；Secure / HttpOnly，SameSite 由 SESSION_SAME_SITE 选择，8 小时绝对期限 |
 | `TRUSTED_PROXY_CIDRS` | 默认空，忽略客户端转发 IP 头；只有确认实际代理网段后才显式配置 |
@@ -48,7 +48,7 @@ Render 提供的 HTTPS `RENDER_EXTERNAL_URL` 不再自动作为前端地址。PU
 
 1. 用户将已验收提交推送到自己的 Git 仓库，授权 Render 读取该仓库。
 2. 在 Render 新建 Blueprint，选择仓库与分支，确认使用根目录 `render.yaml`。
-3. 检查单个免费 Go 服务和构建/启动命令，在提示处手动填写 `ADMIN_PASSWORD`，并在前端构建环境设置 `VITE_API_BASE_URL=https://实际后端域名`；无需提前把密钥写入仓库。
+3. 检查单个免费 Go 服务和构建/启动命令，在提示处手动填写 `ADMIN_PASSWORD`，并删除或清空前端构建环境和 dotenv 中的 `VITE_API_BASE_URL`，使用同源 `/api`；无需提前把密钥写入仓库。
 4. 确认创建会触发平台构建与部署。等待实际构建与健康检查通过，再打开 HTTPS 地址。
 5. 匿名检查控制台与 `/about`，管理员登录后尝试 Put / Get，再开一个独立访客窗口观看共享结果。
 
