@@ -164,20 +164,20 @@ All commands in this table run from the **repository root**. Install frontend de
 | `make -C demo build` | Build both packaged artifacts. |
 | `make -C demo smoke` | Check existing build artifacts: pages, permissions/KV, SSE capacity, health without a majority, shutdown, and restart. Run `build` first. |
 | `make -C demo render-build` | Run the Render build script with its pinned toolchain checks. |
-| `make -C demo validate-render` | Download the Render JSON Schema and validate both Blueprint files with Ajv; requires network access and curl. |
+| `(cd demo/frontend && pnpm test:e2e:same-origin)` | Build with an empty API base and run browser smoke checks against Go serving pages, HTTP, and SSE on one origin. |
 
-Playwright starts its own backend on `localhost:18080` and frontend on port `4173`, uses one worker, and does not reuse existing servers. Keep these ports free and run regular and split E2E separately. Tests use independent administrator/visitor browser contexts, generate a temporary administrator password, and disable traces, screenshots, and video.
+Regular and split E2E start their own backend on `localhost:18080` and frontend on `localhost:4173`. Same-origin E2E uses one Go service on `localhost:18080` for both pages and API. All use one worker and do not reuse existing servers; run the three suites serially. `make test` includes regular E2E; run split and same-origin E2E separately. Tests generate a temporary administrator password and disable traces, screenshots, and video; regular and split E2E use independent administrator/visitor contexts.
 
 The [acceptance records](./docs/acceptance.md) document historical validation commands, results, and verification limits.
 
 ## Deployment
 
-The repository includes two native Render configurations:
+The repository provides native build/start scripts for two deployment modes. Render Blueprint files have been removed; create services manually in the platform console.
 
-| Mode | Configuration | Build and routing |
-| --- | --- | --- |
-| Combined service | [`render.yaml`](../render.yaml) | Builds backend and frontend, then serves both from one Go web service. |
-| Split services | [`render.split.yaml`](../render.split.yaml) | Builds a Go API web service and a static frontend separately; the browser connects directly to the API origin configured at frontend build time. |
+| Mode | Build and routing |
+| --- | --- |
+| Combined service | Build with `VITE_API_BASE_URL= bash demo/scripts/render-build.sh`, start with `bash demo/scripts/render-start.sh`; Go serves pages and same-origin `/api/...`. |
+| Split services | Build the API with `bash demo/scripts/render-build.sh backend`, start with `bash demo/scripts/render-start.sh api`; build the static site with the `frontend` mode and an explicit backend origin, then publish `demo/frontend/dist/`. |
 
 Both use one backend instance with in-memory data. Set `ADMIN_PASSWORD` in the backend service's runtime environment. The production start script forces secure cookies and accepts an absent or empty `PUBLIC_ORIGIN` for open origin access. An explicitly configured origin must use HTTPS. It does not infer the frontend origin from `RENDER_EXTERNAL_URL`.
 
@@ -187,10 +187,10 @@ The build script supports `all` (default), `backend`, and `frontend` modes. For 
 
 ```bash
 bash demo/scripts/render-build.sh backend
-bash demo/scripts/render-build.sh frontend
+VITE_API_BASE_URL=https://api.example.com bash demo/scripts/render-build.sh frontend
 ```
 
-These templates provide deployment configuration. For platform setup, domain/proxy configuration, restart behavior, and operational checks, follow the [deployment guide](./docs/deployment.md) or [split deployment guide](./docs/split-deployment.md).
+For manual platform setup, runtime defaults, domain/proxy configuration, restart behavior, and operational checks, follow the [deployment guide](./docs/deployment.md) or [split deployment guide](./docs/split-deployment.md). The retained `make -C demo validate-render` command requires the removed Blueprint files and is not a working acceptance step in the current checkout. Instance count, plan, port injection, and automatic deployment are platform settings rather than repository-provided configuration.
 
 ## Documentation map
 

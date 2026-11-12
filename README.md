@@ -122,7 +122,7 @@ These targets build the corresponding course daemon and run tests with the race 
 - [Demo guide](./demo/README.md): setup, experiments, configuration, and validation commands.
 - [Architecture](./demo/docs/architecture.md): consensus, snapshots, observability, and recovery.
 - [HTTP and SSE API](./demo/docs/api.md): permissions, versions, limits, and error semantics.
-- [Deployment and operations](./demo/docs/deployment.md) / [Split deployment](./demo/docs/split-deployment.md): the existing Render configurations and their operating requirements.
+- [Deployment and operations](./demo/docs/deployment.md) / [Split deployment](./demo/docs/split-deployment.md): same-origin and split deployment, manual Render setup, and operating requirements.
 - [Acceptance records](./demo/docs/acceptance.md): historical validation results and their stated limitations.
 
 

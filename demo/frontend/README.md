@@ -133,9 +133,9 @@ src/
 
 ## 构建与 Render
 
-从仓库根目录执行 `make -C demo build`，使用 Node.js `20.19.2`、pnpm `12.16.1` 与 Go `1.27.3` 构建前端 dist 和无 CGO 后端二进制，Go 可同时提供页面、API 与 SSE；同源部署时删除或清空 `VITE_API_BASE_URL`，包括本地 dotenv 中的配置，无需预先知道公开域名。前端构建执行 frozen install 和 `pnpm build`；只有实际出现 Node 兼容性错误时，再提示更新并同步版本。
+从仓库根目录执行 `VITE_API_BASE_URL= make -C demo build`，使用 Node.js `20.19.2`、pnpm `12.16.1` 与 Go `1.27.3` 构建前端 dist 和无 CGO 后端二进制，Go 可同时提供页面、API 与 SSE；同源部署时删除或清空 `VITE_API_BASE_URL`，包括本地 dotenv 中的配置，无需预先知道公开域名。前端构建执行 frozen install 和 `pnpm build`；只有实际出现 Node 兼容性错误时，再提示更新并同步版本。
 
-Docker 与 CI 工作流已按用户要求取消。根目录 Blueprint、原生构建/启动脚本及[部署文档](../docs/deployment.md)已完成本地验证，交付为可部署版本，未执行 Render 上线。
+当前保留原生构建/启动脚本，Render Blueprint 已移除，Docker 与 CI 工作流不在交付中。平台需手动创建服务、配置环境与页面 rewrite；操作见[部署文档](../docs/deployment.md)。历史本地验收不代表当前线上服务配置。
 
 生产静态文件服务对非 API 页面路径回退到 `index.html`，保证直接访问或刷新 `/about` 等路由正常；未知 API 路径不能返回前端页面。
 
@@ -180,7 +180,7 @@ pnpm test:browser --run --browser.headless --reporter=json --outputFile=/tmp/raf
 
 前端可独立发布为 Render Static Site，构建命令 `bash demo/scripts/render-build.sh frontend`（仓库根目录），发布目录 `demo/frontend/dist`。它不调用 Go，也不需要管理员密码。构建时设置 `VITE_API_BASE_URL=https://实际后端域名`，后端选择是否用 `PUBLIC_ORIGIN` 限制来源，并配置 Cookie 策略，不需要 `/api` rewrite。具体配置见[分离部署](../docs/split-deployment.md)。
 
-`pnpm test:e2e:split` 复用真实流程用例；前端改为 localhost:4173 的已构建静态预览，后端仍为 localhost:18080 且不提供页面。预览仅重写 /about，缺失 assets 返回 404，与模板规则一致。不能与普通 E2E 同时运行，也不要在 E2E 进行时修改前端文件或启动另一套构建。
+`pnpm test:e2e:split` 复用真实流程用例；前端改为 localhost:4173 的已构建静态预览，后端仍为 localhost:18080 且不提供页面。预览仅重写 /about，缺失 assets 返回 404，与当前静态托管规则一致。不能与普通 E2E 同时运行，也不要在 E2E 进行时修改前端文件或启动另一套构建。
 
 ## 同源部署验证
 
