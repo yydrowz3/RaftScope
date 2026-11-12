@@ -135,7 +135,7 @@ Cluster 最多持有一个 scenarioRun。启动在 lifecycle → control 的顺�
 
 ## 页面打包与部署边界
 
-Go 进程从 `STATIC_DIR` 读取前端 index.html；设置目录但缺少首页会在启动阶段报错。普通页面路由回退到首页，资源路径和未知 API 不会回退，健康路由始终由后端处理。运行产物是无 CGO 的二进制与前端 dist；开发模式的 Vite 提供前端开发服务，浏览器按 VITE_API_BASE_URL 直连后端。
+Go 进程从 `STATIC_DIR` 读取前端 index.html；设置目录但缺少首页会在启动阶段报错。普通页面路由回退到首页，资源路径和未知 API 不会回退，健康路由始终由后端处理。运行产物是无 CGO 的二进制与前端 dist；VITE_API_BASE_URL 缺失、为空或纯空白时，浏览器通过同源 `/api/...` 请求 HTTP 与 SSE，构建产物无需绑定域名。配置有效后端 origin 时，浏览器直连该地址；开发模式的 Vite 不代理 API，双端口开发需指定后端地址。
 
 原生 Render Blueprint 使用单实例、无磁盘、关闭自动部署；构建与启动脚本独立，启动由 exec 替换 shell 为唯一 Go 进程。TLS 由平台终止，应用允许 PUBLIC_ORIGIN 缺失或为空来开放所有来源；显式配置时要求 HTTPS 并精确校验前端 Origin，不自动使用平台外部 URL。多个独立服务实例会拥有不同内存集群，因此不配置扩容。
 

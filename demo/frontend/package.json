@@ -13,6 +13,7 @@
     "test": "vitest",
     "test:browser": "vitest --config=vitest.browser.config.ts",
     "test:e2e": "playwright test",
+    "test:e2e:same-origin": "playwright test --config=playwright.same-origin.config.ts",
     "test:e2e:split": "DEMO_E2E_STATIC=true playwright test"
   },
   "dependencies": {

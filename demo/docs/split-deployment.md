@@ -17,7 +17,7 @@ flowchart LR
 VITE_API_BASE_URL=https://api.example.com
 ```
 
-该值必填，只能为 http(s) origin，不包含 `/api`、路径、查询、片段或用户凭据；末尾 `/` 会移除。Vite 的进程环境变量优先于 dotenv 文件，支持 `.env.local` 与对应 mode 文件。生产变量在构建时写入静态产物，修改后需要重新构建，不能仅修改后端运行时变量。
+分离部署且无同源 API 转发时必须配置该值；未设置、空字符串或纯空白时使用当前页面 origin 的 `/api/...`。非空值只能为 http(s) origin，不包含 `/api`、路径、查询、片段或用户凭据；末尾 `/` 会移除。Vite 的进程环境变量优先于 dotenv 文件，支持 `.env.local` 与对应 mode 文件。生产变量在构建时写入静态产物，修改后需要重新构建，不能仅修改后端运行时变量。
 
 后端运行时配置：
 
@@ -54,7 +54,7 @@ VITE_API_BASE_URL=https://实际后端域名 bash demo/scripts/render-build.sh f
 
 先取得后端的实际公开地址，再以该地址构建前端；后端 PUBLIC_ORIGIN 默认留空以允许所有来源，也可取得前端地址后配置为该前端 origin 来限制来源。独立站点同时配置 SESSION_SAME_SITE=none。静态托管只需让 `/about` 回退到 `/index.html`，缺失 assets 返回 404；删除旧 `/api` rewrite。已有部署迁移后，用户需要重新登录以获得后端主机的 Cookie。
 
-域名变化时更新前端 VITE_API_BASE_URL；若已配置后端 PUBLIC_ORIGIN，也同步更新，重新构建前端并重启后端。前后端契约发生变化时协调发布。Go 一体部署仍受支持，此时 VITE_API_BASE_URL 与前端公开 origin 相同，依然必须在构建时显式填写。
+域名变化时更新前端 VITE_API_BASE_URL；若已配置后端 PUBLIC_ORIGIN，也同步更新，重新构建前端并重启后端。前后端契约发生变化时协调发布。Go 一体部署仍受支持，此时删除或清空构建环境和 dotenv 中的 VITE_API_BASE_URL，前端使用同源 `/api/...`，无需绑定公开域名。
 
 ## 本地验证
 

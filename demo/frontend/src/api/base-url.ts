@@ -1,8 +1,8 @@
 // Shared by Vite's startup validation and the browser API client.
 export function parseApiBaseURL(value: string | undefined): string {
   const message =
-    "VITE_API_BASE_URL is required and must be an http(s) backend origin without /api, a path, credentials, query or fragment (e.g. http://localhost:8080).";
-  if (!value?.trim()) throw new Error(message);
+    "VITE_API_BASE_URL must be empty for same-origin requests or an http(s) backend origin without /api, a path, credentials, query or fragment (e.g. http://localhost:8080).";
+  if (!value?.trim()) return "";
   const origin = value.trim().replace(/\/+$/, "");
   let url: URL;
   try {
