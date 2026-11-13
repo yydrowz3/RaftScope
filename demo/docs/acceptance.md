@@ -1,6 +1,6 @@
-# 本地交付验收
+# 交付验收记录
 
-> 分期验收记录：以下结果对应各节注明的版本，历史检查并非本轮全部重跑。旧 Blueprint、API rewrite 和强制配置后端地址的方案已被替代；当前双模式请求规则见[API 文档](./api.md#前端请求地址与凭据)，部署步骤见[部署指南](./deployment.md)。本次 Docker 扩展的实际验证见文末。
+> 分期验收记录：以下结果对应各节注明的版本，历史检查并非本轮全部重跑。旧 Blueprint、API rewrite 和强制配置后端地址的方案已被替代；当前双模式请求规则见[API 文档](./api.md#前端请求地址与凭据)，部署步骤见[部署指南](./deployment.md)。后续 Docker 与 GitHub Actions 扩展的实际验证见文末。
 
 验收日期：2026-11-04（Asia/Shanghai）。结论：按修订后的实施范围，**可部署交付完成**；未上线、未推送。Docker、容器验收及 CI 工作流均由用户明确取消，未把它们列为待完成项。Render 服务创建与线上验证属于交付后的用户操作。
 
@@ -122,3 +122,25 @@ make -C demo build smoke
 | 原生回归 | `python3 demo/scripts/smoke.py --binary demo/build/demo --static-dir demo/build/web` 通过，使用已有原生产物；启动脚本单元测试 2/2 通过 |
 
 完整后端 race 与其他前端测试套件本轮未重跑；没有部署线上服务、发布镜像或验证真实公网 HTTPS 代理。Secure Cookie 检查验证了运行配置和响应属性，公网 TLS 仍由部署方配置。
+
+## 后续扩展：GitHub Actions CI（2026-11-13）
+
+新增 [Demo CI 工作流](../../.github/workflows/demo-ci.yml)，对目标为 `main` 的 PR、`main` push 中涉及 demo 或该工作流的变更自动运行，也声明手动入口。Backend、Frontend、Docker 使用独立 Ubuntu 24.04 runner，超时分别为 15、45、20 分钟；工作流仅有只读 contents 权限，沿用现有工具链、测试入口和临时密码，无业务 API、依赖版本、断言或重试策略变更。
+
+实现提交 `d31aacf` 已通过首次真实 [GitHub Actions 运行 #1](https://github.com/yydrowz3/0.4856/actions/runs/43370072073)，整体结论为 success，Backend、Frontend、Docker 三个任务均为 success。[PR #4](https://github.com/yydrowz3/0.4856/pull/4) 包含工作流与文档，后续提交的最新状态以该 PR 的 Checks 为准。
+
+| 检查 | 本轮实际结果 |
+|---|---|
+| 工作流静态检查 | `actionlint` 1.7.7、`git diff --check`、文档相对链接检查通过；核对路径过滤、并发分组、超时、权限及报告上传条件 |
+| Backend | 本地独立执行 `make -C demo test-backend` 通过，含全部 race、vet、模块校验和 2 个启动脚本测试；GitHub 同一入口通过 |
+| Frontend 构建与组件 | 类型/生产构建、11 个文件共 61 个 Chromium 组件测试本地通过；GitHub 组件步骤和 JSON 报告上传成功 |
+| 开发模式 E2E | 本地 23/23 通过；GitHub 23/23 通过 |
+| 分离部署 E2E | 本地 23/23 通过；GitHub 23/23 通过 |
+| 同源 E2E | 本地 1/1 通过；GitHub 1/1 通过 |
+| 原生打包 | `VITE_API_BASE_URL= make -C demo build smoke` 在本地和 GitHub 均通过，使用本次新构建的二进制与静态文件 |
+| Docker | 本地 Buildx 构建/加载与 Compose 冒烟通过，云环境通过临时 BuildKit secret 提供代理 CA；GitHub 使用工作流原配置完成构建、加载与冒烟，无代理 CA 或部署 secret |
+| 组件报告 | 首次 GitHub 运行生成 `demo-component-results` artifact，验证保留期为 7 天；产物随 GitHub 保留策略到期，不承诺历史下载永久可用 |
+
+本地使用 Go 1.27.3、Node 20.19.2、pnpm 12.16.1 和已有可用 Chromium。首次冷构建超过 Playwright 的 60 秒服务启动窗口，工作流现已在 E2E 前预编译后端，不修改服务启动超时。首次与浏览器共享本地资源时有两个后端时间敏感用例失败，独立完整复验通过；首次开发模式有一个主题菜单用例在页面导航后超时，固定工作区后的完整复验通过。首次 GitHub 独立 runner 运行全部通过，未跳过失败用例或增加自动重试。
+
+验收仅覆盖 PR 事件的实际运行；手动入口及 `main` push 需要工作流合入默认分支后使用。本轮不修改分支保护、合并规则或 Actions 设置，不发布镜像或上线服务；历史取消 CI 的记录仍保留其当时范围。

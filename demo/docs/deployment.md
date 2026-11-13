@@ -2,7 +2,7 @@
 
 当前支持 Go 一体部署和前后端分离部署。一个 Go 进程内运行五个 Raft 节点，KV、日志、历史和管理员会话均在内存中；重启进程会清空这些数据。分离部署步骤见[分离部署指南](./split-deployment.md)，请求规则见[API 文档](./api.md#前端请求地址与凭据)。
 
-仓库提供 Docker 一体部署及原生构建与启动脚本，已移除 Render Blueprint 文件；原生 Render 部署需在控制台手动创建服务并填写配置。下文为部署操作说明，不代表实际线上服务已采用这些配置或已完成平台验收。CI 工作流不在当前交付中。
+仓库提供 Docker 一体部署及原生构建与启动脚本，已移除 Render Blueprint 文件；原生 Render 部署需在控制台手动创建服务并填写配置。下文为部署操作说明，不代表实际线上服务已采用这些配置或已完成平台验收。构建和测试由 [Demo CI](../../.github/workflows/demo-ci.yml) 自动验证，触发与排查方式见下文。
 
 ## 部署方式
 
@@ -77,6 +77,26 @@ docker compose -f demo/docker-compose.yml up --no-build -d
 ```
 
 此 CA 仅用于依赖下载，不写入镜像。容器冒烟测试需要宿主机 Python 3.9+；先构建镜像，再执行 `python3 demo/scripts/smoke.py --compose`。测试使用独立随机项目、端口和临时密码，验证页面、权限/KV、20 条 SSE、无多数派健康检查、优雅退出与新进程状态清空，结束后删除测试容器和网络。实际容器与浏览器验证结果见[验收清单](./acceptance.md#后续扩展docker-部署2026-11-13)。
+
+## GitHub Actions CI
+
+工作流为 `.github/workflows/demo-ci.yml`，在目标为 `main` 的 PR 和 `main` 的 push 中，改动涉及 `demo/**` 或该工作流文件时触发；demo 文档变更也会运行。工作流进入默认分支后，可在 GitHub **Actions → Demo CI → Run workflow** 手动选择分支运行。其他路径的改动不自动触发。
+
+三个任务使用独立的 `ubuntu-24.04` runner 并行执行：
+
+| 任务 | 内容 | 超时 |
+|---|---|---|
+| Backend | `make -C demo test-backend`：race、vet、模块校验与启动脚本测试 | 15 分钟 |
+| Frontend | `make -C demo test-frontend`、Chromium 组件测试、三套 E2E，最后 `VITE_API_BASE_URL= make -C demo build smoke` | 45 分钟 |
+| Docker | Compose 配置检查、Buildx 构建并加载 `raftscope-demo:local`，再执行 `python3 demo/scripts/smoke.py --compose` | 20 分钟 |
+
+Go 版本从 `demo/backend/go.mod` 读取；Node `20.19.2`、pnpm `12.16.1` 与部署构建一致。Frontend 安装冻结依赖和 Chromium 系统依赖，组件测试使用 JSON reporter，将结果写入 runner 临时目录；然后预编译 E2E 后端，将首次依赖下载和编译放在 Playwright 的 60 秒服务启动窗口之外。开发模式、分离部署及同源 E2E 按顺序运行，沿用单 worker、零自动重试、不复用既有服务的配置。
+
+Go 缓存由后端 `go.sum` 决定；pnpm store 缓存使用工具版本和锁文件哈希；Docker 使用 GitHub Actions 构建缓存。相同 PR/ref 的新运行会取消旧运行，各任务独立失败，不忽略测试错误。组件 JSON 报告存在时通过 `demo-component-results` artifact 保留 7 天，包括失败运行；其余诊断查看各步骤日志。测试密码临时生成，trace、截图、视频保持关闭；工作流无需配置部署密码或镜像仓库凭据。
+
+PR 的 **Checks** 页展示 Backend、Frontend、Docker 结果；点击失败检查可定位安装、构建或具体测试步骤。工作流权限为 `contents: read`，当前分支保护及合并规则保持原样。首次接入在 PR 事件上验收；手动入口和 `main` push 触发需要工作流合入默认分支后使用。仓库 Actions 设置、托管 runner 用量和分支保护由仓库设置管理，工作流不修改这些设置。
+
+本地复现应使用上面的相同工具链和已有测试入口。完整步骤以工作流为准；首次运行需准备浏览器及 Go 依赖，三套 E2E 必须串行执行。实际本地结果和 GitHub 运行证据见[验收清单](./acceptance.md)。
 
 ## 本地构建与检查
 

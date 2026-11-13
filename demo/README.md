@@ -172,9 +172,27 @@ Regular and split E2E start their own backend on `localhost:18080` and frontend 
 
 The [acceptance records](./docs/acceptance.md) document historical validation commands, results, and verification limits.
 
+## Continuous integration
+
+The [Demo CI workflow](../.github/workflows/demo-ci.yml) runs on pull requests into `main` and pushes to `main` that change `demo/**` or the workflow itself. This includes demo documentation changes. Once the workflow is on the default branch, it can also be started from the Actions page with **Run workflow**.
+
+Three independent jobs run on Ubuntu 24.04:
+
+| Check | Validation |
+| --- | --- |
+| Backend | Go race tests, `go vet`, module verification, and Python launcher tests |
+| Frontend | Frozen dependency installation, type checking/build, headless Chromium component tests, development/split/same-origin E2E in sequence, then native package build and smoke tests |
+| Docker | Compose configuration, Buildx image build/load, and the real Compose smoke test |
+
+Go follows `backend/go.mod`; Node `20.19.2` and pnpm `12.16.1` match the deployment toolchain. The frontend job builds the backend before E2E so dependency downloads and cold compilation do not consume Playwright's server-start timeout. E2E retains one worker, no retries, and temporary credentials with traces, screenshots, and video disabled.
+
+Go, pnpm, and Docker build caches reduce repeat work. New runs cancel older runs for the same PR/ref; Backend/Frontend/Docker timeouts are 15/45/20 minutes. Component tests use the JSON reporter for Node 20 compatibility and upload their report for seven days when available, including on failure. Other results are available in each job's step logs. The workflow has read-only repository contents access and needs no repository secrets.
+
+Review results under the PR **Checks** tab or the repository **Actions** tab. Existing branch protection and merge rules are unchanged. See the [CI operations guide](./docs/deployment.md#github-actions-ci) and [acceptance records](./docs/acceptance.md) for reproduction and validation evidence.
+
 ## Deployment
 
-The repository provides Docker deployment and native build/start scripts for combined and split deployments. Render Blueprint files have been removed; create native services manually in the platform console. CI workflows are not included.
+The repository provides Docker deployment and native build/start scripts for combined and split deployments. Render Blueprint files have been removed; create native services manually in the platform console. The Demo CI workflow validates builds and tests independently of deployment.
 
 ### Docker deployment
 
