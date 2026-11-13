@@ -2,7 +2,7 @@
 
 当前支持 Go 一体部署和前后端分离部署。一个 Go 进程内运行五个 Raft 节点，KV、日志、历史和管理员会话均在内存中；重启进程会清空这些数据。分离部署步骤见[分离部署指南](./split-deployment.md)，请求规则见[API 文档](./api.md#前端请求地址与凭据)。
 
-仓库保留原生构建与启动脚本，已移除 Render Blueprint 文件；在 Render 控制台手动创建服务并填写配置。下文为部署操作说明，不代表实际线上服务已采用这些配置或已完成平台验收。Docker 和 CI 工作流不在当前交付中。
+仓库提供 Docker 一体部署及原生构建与启动脚本，已移除 Render Blueprint 文件；原生 Render 部署需在控制台手动创建服务并填写配置。下文为部署操作说明，不代表实际线上服务已采用这些配置或已完成平台验收。CI 工作流不在当前交付中。
 
 ## 部署方式
 
@@ -15,6 +15,68 @@
 | 分离部署：前端 | `VITE_API_BASE_URL=https://api.example.com` | `VITE_API_BASE_URL=https://api.example.com bash demo/scripts/render-build.sh frontend` | 发布 `demo/frontend/dist/` 到静态站点，浏览器直接访问 API origin |
 
 一体部署无需在构建时绑定公开域名。同源模式也可由已有反向代理将 `/api/...` 转发给独立后端，但部署方需要自行配置代理；静态站点本身不会自动提供 API。直接跨域访问的分离模式不需要 `/api` rewrite。
+
+## Docker 部署
+
+宿主机仅需 Docker Engine（启用 BuildKit）和 Docker Compose v2，不需要安装 Node、pnpm、Go 或原生构建工具。从仓库根目录执行：
+
+```bash
+export ADMIN_PASSWORD='choose-your-own-password'
+docker compose -f demo/docker-compose.yml up --build -d
+docker compose -f demo/docker-compose.yml ps
+```
+
+打开 `http://localhost:8080`。Compose 构建本地镜像 `raftscope-demo:local`，默认只绑定宿主机 `127.0.0.1:8080`。未设置管理员密码时仍可匿名观察，管理操作不可用。后续执行 `up` 或重建时保持相同环境配置，避免意外清空密码设置。
+
+Dockerfile 分阶段使用 Node `20.19.2`、pnpm `12.16.1` 和 Go `1.27.3` 构建，冻结依赖锁文件，显式清空 `VITE_API_BASE_URL` 生成同源前端。最终为 Alpine `3.22` 镜像，仅包含运行所需二进制与静态文件，以 UID/GID `10001` 执行 Go。真实 dotenv、依赖目录、已有构建产物、缓存及测试报告由 `.dockerignore` 排除；管理员密码不参与构建。
+
+| 配置 | Compose 行为 |
+|---|---|
+| `DEMO_BIND_ADDRESS` / `DEMO_PORT` | 宿主机绑定地址和端口，默认 `127.0.0.1` / `8080`；容器内部固定为 `8080` |
+| `STATIC_DIR` | 固定为 `/app/web`，Go 同时提供页面、API 和 SSE |
+| `ADMIN_PASSWORD` | 运行时传入，无默认密码 |
+| `PUBLIC_ORIGIN` | 默认空，允许所有来源；可设为实际前端 origin 来限制来源 |
+| `ALLOW_INSECURE_HTTP` | Compose 默认 `true`，用于本机 HTTP；镜像自身默认 `false` |
+| `SESSION_SAME_SITE` | 默认 `strict`；跨站 HTTPS 可设为 `none`，须同时禁用不安全 HTTP Cookie |
+| `TRUSTED_PROXY_CIDRS` | 默认空，仅按实际代理网段配置 |
+
+上表变量通过 shell 环境或显式 `docker compose --env-file /path/to/runtime.env -f demo/docker-compose.yml ...` 传入。Compose 不自动读取 `demo/backend/.env` 或 `demo/frontend/.env`，镜像也不包含这些文件。宿主机 `PORT`、`STATIC_DIR` 不改变 Compose 固定的容器端口和静态目录。
+
+```bash
+# Change the host port and recreate the service.
+DEMO_PORT=8081 docker compose -f demo/docker-compose.yml up -d
+# Follow logs; Ctrl-C only stops following.
+docker compose -f demo/docker-compose.yml logs --tail=100 -f demo
+# Stop/start the existing container, or remove it and its network.
+docker compose -f demo/docker-compose.yml stop
+docker compose -f demo/docker-compose.yml start
+docker compose -f demo/docker-compose.yml down
+# Rebuild and recreate after updating the source.
+docker compose -f demo/docker-compose.yml up --build -d
+```
+
+镜像每 15 秒检查 `/healthz`，启动宽限期 10 秒，连续 3 次失败标记为 unhealthy；健康检查不依赖 Raft 多数派。Compose 使用 `restart: unless-stopped`，但 Docker 不会仅因 unhealthy 自动重启。停止时直接向 Go 发送 SIGTERM，给予 15 秒清理请求、SSE 和集群。五个节点在一个 Go 进程中运行，不是五个容器；不要扩容该服务。没有磁盘持久化或数据卷，停止再启动、重启或重建都会生成新 clusterId，清空 KV、日志、历史及管理员会话。
+
+外部 HTTPS 部署由已有反向代理终止 TLS，将请求转到该服务，并设置足够的 SSE 读超时、禁用流缓冲。设置 `ALLOW_INSECURE_HTTP=false`，可选设置 `PUBLIC_ORIGIN=https://实际公开域名`；同源部署保持 `SESSION_SAME_SITE=strict`。反向代理位于其他容器时需接入同一 Docker 网络并转发到 `demo:8080`，或按实际拓扑调整宿主机绑定。`TRUSTED_PROXY_CIDRS` 只填写已知代理网段。此配置不自动提供证书或创建反向代理。
+
+也可不使用 Compose，直接构建和运行：
+
+```bash
+docker build -f demo/Dockerfile -t raftscope-demo:local demo
+docker run --rm --name raftscope-demo \
+  -p 127.0.0.1:8080:8080 -e ADMIN_PASSWORD \
+  -e ALLOW_INSECURE_HTTP=true raftscope-demo:local
+```
+
+若构建网络使用自定义 HTTPS 代理 CA，可通过 BuildKit 临时挂载包含标准根证书与代理根证书的 CA bundle，保持 TLS 验证开启：
+
+```bash
+docker build --secret id=proxy_ca,src=/path/to/ca-bundle.pem \
+  -f demo/Dockerfile -t raftscope-demo:local demo
+docker compose -f demo/docker-compose.yml up --no-build -d
+```
+
+此 CA 仅用于依赖下载，不写入镜像。容器冒烟测试需要宿主机 Python 3.9+；先构建镜像，再执行 `python3 demo/scripts/smoke.py --compose`。测试使用独立随机项目、端口和临时密码，验证页面、权限/KV、20 条 SSE、无多数派健康检查、优雅退出与新进程状态清空，结束后删除测试容器和网络。实际容器与浏览器验证结果见[验收清单](./acceptance.md#后续扩展docker-部署2026-11-13)。
 
 ## 本地构建与检查
 

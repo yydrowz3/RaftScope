@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise the packaged binary without persisting credentials."""
+"""Exercise the packaged binary or Docker Compose service with temporary credentials."""
 import argparse
 import http.cookiejar
 import json
@@ -36,6 +36,13 @@ def wait_for(condition, timeout=10):
         time.sleep(0.05)
 
 
+def check_shutdown(logs, password):
+    assert password not in logs, "credential appeared in server logs"
+    rows = [json.loads(line) for line in logs.splitlines() if line.startswith("{")]
+    shutdown = next(row for row in rows if row.get("msg") == "shutdown complete")
+    assert all(shutdown[key] == 0 for key in ("requests", "subscriptions", "clusterRequests", "scenarioTasks"))
+
+
 class Instance:
     def __init__(self, args, password):
         self.args = args
@@ -49,6 +56,7 @@ class Instance:
         env = {
             **os.environ, "PORT": str(port), "ADMIN_PASSWORD": self.password,
             "ALLOW_INSECURE_HTTP": "true", "PUBLIC_ORIGIN": self.origin,
+            "SESSION_SAME_SITE": "strict",
             "TRUSTED_PROXY_CIDRS": "", "STATIC_DIR": str(Path(self.args.static_dir).resolve()),
         }
         self.logs = tempfile.TemporaryFile()
@@ -71,10 +79,7 @@ class Instance:
         self.logs.seek(0)
         logs = self.logs.read().decode()
         assert time.monotonic() - started < 10, "SIGTERM deadline exceeded"
-        assert self.password not in logs, "credential appeared in server logs"
-        rows = [json.loads(line) for line in logs.splitlines() if line.startswith("{")]
-        shutdown = next(row for row in rows if row.get("msg") == "shutdown complete")
-        assert all(shutdown[key] == 0 for key in ("requests", "subscriptions", "clusterRequests", "scenarioTasks"))
+        check_shutdown(logs, self.password)
 
     def close(self):
         if self.process and self.process.poll() is None:
@@ -84,8 +89,51 @@ class Instance:
             self.logs.close()
 
 
+class ComposeInstance(Instance):
+    def __init__(self, args, password):
+        super().__init__(args, password)
+        self.project = "raftscope-smoke-" + secrets.token_hex(6)
+        self.compose_file = Path(__file__).resolve().parents[1] / "docker-compose.yml"
+        self.env = None
+
+    def compose(self, *arguments):
+        return subprocess.run(
+            ["docker", "compose", "-f", str(self.compose_file), "-p", self.project, *arguments],
+            env=self.env, check=True, capture_output=True, text=True,
+        ).stdout
+
+    def start(self):
+        port = available_port()
+        self.origin = f"http://127.0.0.1:{port}"
+        self.env = {
+            **os.environ, "DEMO_PORT": str(port), "DEMO_BIND_ADDRESS": "127.0.0.1",
+            "ADMIN_PASSWORD": self.password, "PUBLIC_ORIGIN": self.origin,
+            "ALLOW_INSECURE_HTTP": "true", "SESSION_SAME_SITE": "strict",
+            "TRUSTED_PROXY_CIDRS": "",
+        }
+        self.compose("up", "--no-build", "--wait", "--wait-timeout", "45")
+        assert self.anonymous("/healthz")[0] == 200
+
+    def stop(self):
+        started = time.monotonic()
+        self.compose("stop", "demo")
+        assert time.monotonic() - started < 15, "container SIGTERM deadline exceeded"
+        container = self.compose("ps", "--all", "--quiet", "demo").strip()
+        exit_code = subprocess.check_output(
+            ["docker", "inspect", "--format", "{{.State.ExitCode}}", container], text=True,
+        ).strip()
+        assert exit_code == "0", "container did not exit cleanly"
+        check_shutdown(self.compose("logs", "--no-color", "--no-log-prefix", "demo"), self.password)
+
+    def close(self):
+        if self.env is not None:
+            self.compose("down", "--remove-orphans")
+            self.env = None
+
+
 def smoke(args):
-    instance = Instance(args, secrets.token_urlsafe(32))
+    instance_type = ComposeInstance if args.compose else Instance
+    instance = instance_type(args, secrets.token_urlsafe(32))
     jar = http.cookiejar.CookieJar()
     browser = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
 
@@ -149,6 +197,8 @@ def smoke(args):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--binary", required=True)
+    target = parser.add_mutually_exclusive_group(required=True)
+    target.add_argument("--binary")
+    target.add_argument("--compose", action="store_true", help="test the prebuilt raftscope-demo:local image")
     parser.add_argument("--static-dir", default="build/web")
     smoke(parser.parse_args())

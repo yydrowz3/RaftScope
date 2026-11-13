@@ -131,11 +131,13 @@ src/
 - **组件状态**：处理筛选、弹窗和暂停滚动等局部交互。
 - **原生 `fetch` / `EventSource`**：与 Go 后端通信。节点状态和权限以服务端为准，前端不自行推断请求已提交或管理员权限。
 
-## 构建与 Render
+## 构建、Docker 与 Render
 
 从仓库根目录执行 `VITE_API_BASE_URL= make -C demo build`，使用 Node.js `20.19.2`、pnpm `12.16.1` 与 Go `1.27.3` 构建前端 dist 和无 CGO 后端二进制，Go 可同时提供页面、API 与 SSE；同源部署时删除或清空 `VITE_API_BASE_URL`，包括本地 dotenv 中的配置，无需预先知道公开域名。前端构建执行 frozen install 和 `pnpm build`；只有实际出现 Node 兼容性错误时，再提示更新并同步版本。
 
-当前保留原生构建/启动脚本，Render Blueprint 已移除，Docker 与 CI 工作流不在交付中。平台需手动创建服务、配置环境与页面 rewrite；操作见[部署文档](../docs/deployment.md)。历史本地验收不代表当前线上服务配置。
+也可从仓库根目录执行 `ADMIN_PASSWORD='choose-your-own-password' docker compose -f demo/docker-compose.yml up --build -d`，打开 `http://localhost:8080`。Docker 构建显式清空 `VITE_API_BASE_URL`，前端、API 和 SSE 由同一个非 root Go 进程提供，无需宿主机 Node/Go。真实 dotenv 不进入镜像，管理员密码通过容器运行环境传入；容器重启会清空数据与会话。
+
+原生构建/启动脚本仍保留，Render Blueprint 已移除，CI 工作流未提供。原生平台部署需手动创建服务并配置环境、静态路由；Docker 端口和 HTTPS 配置见[部署文档](../docs/deployment.md)。本地验收不代表当前线上服务配置。
 
 生产静态文件服务对非 API 页面路径回退到 `index.html`，保证直接访问或刷新 `/about` 等路由正常；未知 API 路径不能返回前端页面。
 
