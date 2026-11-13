@@ -8,6 +8,8 @@ RaftScope runs five independent Raft/RSM/versioned-KV nodes inside one Go proces
 
 ## Requirements
 
+For Docker deployment, only Docker Engine with BuildKit and Docker Compose v2 are needed; see [Docker deployment](#docker-deployment). The host toolchains below are for native development and testing. The optional container smoke test also needs Python 3.9+.
+
 Use Linux or WSL with Bash, GNU Make, and Python **3.9+**. The project uses the following toolchain versions:
 
 | Tool | Version | Source |
@@ -172,7 +174,36 @@ The [acceptance records](./docs/acceptance.md) document historical validation co
 
 ## Deployment
 
-The repository provides native build/start scripts for two deployment modes. Render Blueprint files have been removed; create services manually in the platform console.
+The repository provides Docker deployment and native build/start scripts for combined and split deployments. Render Blueprint files have been removed; create native services manually in the platform console. CI workflows are not included.
+
+### Docker deployment
+
+Run from the repository root:
+
+```bash
+export ADMIN_PASSWORD='choose-your-own-password'
+docker compose -f demo/docker-compose.yml up --build -d
+docker compose -f demo/docker-compose.yml ps
+```
+
+Open [http://localhost:8080](http://localhost:8080). Compose builds `raftscope-demo:local` using the pinned frontend/Go toolchains; the host needs neither Node nor Go. It binds to `127.0.0.1:8080`, enables local HTTP cookies, and runs one non-root Go process serving pages, API, and SSE. The image includes a `/healthz` check, a restart policy is set by Compose, and shutdown has a 15-second grace period. Without `ADMIN_PASSWORD`, observation remains available and administrator operations are disabled.
+
+```bash
+# Optional host port override; keep ADMIN_PASSWORD exported when recreating.
+DEMO_PORT=8081 docker compose -f demo/docker-compose.yml up -d
+docker compose -f demo/docker-compose.yml logs --tail=100 -f demo
+docker compose -f demo/docker-compose.yml down
+
+# Build first, then test an isolated Compose project with temporary credentials.
+docker compose -f demo/docker-compose.yml build
+python3 demo/scripts/smoke.py --compose
+```
+
+`DEMO_BIND_ADDRESS` changes the host binding; `DEMO_PORT` changes only the host port. The container always uses port `8080` and `/app/web`. Backend/frontend dotenv files are excluded from the build and are not automatically passed to the container; use exported variables or an explicit Compose `--env-file`. The image defaults to secure cookies, while Compose defaults `ALLOW_INSECURE_HTTP=true` for local use. For external HTTPS, set `ALLOW_INSECURE_HTTP=false`, optionally restrict `PUBLIC_ORIGIN` to the public HTTPS origin, and use an external reverse proxy that supports SSE. All five nodes, KV data, history, and sessions are in memory; restarting or recreating the container clears them. Do not scale the service to multiple containers.
+
+For standalone `docker build`/`docker run`, HTTPS proxy setup, and full runtime options, see the [deployment guide](./docs/deployment.md#docker-部署).
+
+### Native deployment
 
 | Mode | Build and routing |
 | --- | --- |

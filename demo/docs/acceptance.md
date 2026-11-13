@@ -1,6 +1,6 @@
 # 本地交付验收
 
-> 历史验收记录：以下结果对应各节注明的版本，并非当前文档修订重新执行的结果。旧 Blueprint、API rewrite 和强制配置后端地址的方案已被替代；当前双模式请求规则见[API 文档](./api.md#前端请求地址与凭据)，部署步骤见[部署指南](./deployment.md)。
+> 分期验收记录：以下结果对应各节注明的版本，历史检查并非本轮全部重跑。旧 Blueprint、API rewrite 和强制配置后端地址的方案已被替代；当前双模式请求规则见[API 文档](./api.md#前端请求地址与凭据)，部署步骤见[部署指南](./deployment.md)。本次 Docker 扩展的实际验证见文末。
 
 验收日期：2026-11-04（Asia/Shanghai）。结论：按修订后的实施范围，**可部署交付完成**；未上线、未推送。Docker、容器验收及 CI 工作流均由用户明确取消，未把它们列为待完成项。Render 服务创建与线上验证属于交付后的用户操作。
 
@@ -104,3 +104,21 @@ make -C demo build smoke
 生命周期测试按公式计算任务数：每节点 10 个 Raft 任务加 2 个 RSM 任务，五节点共 60，停止一个节点为 48；50 次节点停启、20 次重置后，关闭和退役代的任务、等待者、请求与在途调用归零。浏览器验证节点 3/4 的控制与事件、全部链路和全连通恢复、四个真实演示、访客同步、取消、重置和重连；320/768/1440 宽度的浅色/深色布局通过，拓扑节点和文字均位于画布内。
 
 工具链沿用 Go 1.27.3、Node 20.19.2、pnpm 12.16.1。源码变更仅在 `demo/`，课程 `src/` 无改动。历史计划已标注三节点范围被本次五节点方案替代，历史验收原文保留。前后端须作为同一版本升级，进程重启重建内存集群，无存储迁移。本轮没有执行云端部署或发布。
+
+## 后续扩展：Docker 部署（2026-11-13）
+
+按本次授权恢复 Docker 交付：新增多阶段 Dockerfile、单服务 Compose 与构建忽略规则，扩展现有冒烟脚本的 `--compose` 模式。未增加 CI、镜像仓库发布、持久化或业务 API 变更；历史取消 Docker 的记录仅描述当时范围。
+
+本轮使用 Docker Engine `29.9.2`、Compose `v2.40.3` 在 Linux/amd64 完成以下验证：
+
+| 检查 | 实际结果 |
+|---|---|
+| `docker compose -f demo/docker-compose.yml config --quiet` | 通过；默认绑定 `127.0.0.1:8080`，容器端口 `8080`，停止宽限期 15 秒 |
+| Dockerfile 与 Compose 实际构建 | 均通过；容器内安装冻结依赖并构建前后端，未使用宿主机依赖或旧产物；此云环境通过临时 BuildKit `proxy_ca` secret 提供代理 CA，Compose 使用本地临时 override 传入同一 secret |
+| `python3 demo/scripts/smoke.py --compose` | 通过；实际容器健康状态、页面/about/资源、API 404 边界、匿名权限、管理员登录和 KV；20 条 SSE 与第 21 条 429；所有节点停止后 `/healthz` 仍成功；SIGTERM 后退出码 0、任务归零；新容器 clusterId 更新、KV/会话清空 |
+| 实际容器重启及配置覆盖 | 通过；`docker compose restart` 后 clusterId 更新且旧会话失效；随机宿主机端口映射正确；覆盖为 Secure/HttpOnly/SameSite=None 后登录响应 Cookie 正确；未设置密码时公开观察正常、登录返回 `ADMIN_UNAVAILABLE` |
+| Chromium 同源浏览器验证 | 现有 `e2e-same-origin/console.spec.ts` 以临时配置运行于真实 Compose 容器，1/1 通过；验证同源 HTTP/SSE、登录及刷新、KV Put/Get、资源/API 边界、`/about` 和注销；禁用 trace、截图和视频，使用临时密码 |
+| 运行镜像检查 | UID/GID `10001:10001`，静态文件可读；镜像约 26 MB，不包含真实 dotenv、Node/pnpm/Go/GCC 或临时代理 CA |
+| 原生回归 | `python3 demo/scripts/smoke.py --binary demo/build/demo --static-dir demo/build/web` 通过，使用已有原生产物；启动脚本单元测试 2/2 通过 |
+
+完整后端 race 与其他前端测试套件本轮未重跑；没有部署线上服务、发布镜像或验证真实公网 HTTPS 代理。Secure Cookie 检查验证了运行配置和响应属性，公网 TLS 仍由部署方配置。
