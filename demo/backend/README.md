@@ -191,7 +191,7 @@ go mod verify
 
 `STATIC_DIR` 为空时保持 API 开发模式。设置为前端构建目录后，启动时校验 `index.html`；Go 同源提供静态文件与客户端路由回退，缺失资源、目录列表及未知 API 不会返回首页。`/healthz` 始终独立于集群与静态页面。
 
-从仓库根目录执行 `VITE_API_BASE_URL= make -C demo build`，覆盖前端 dotenv 中的旧 API base 以使用同源请求，输出无 CGO 的 `demo/build/demo` 与 `demo/build/web`，`make -C demo smoke` 验证页面、权限/KV、20 个真实 SSE、无多数派健康检查、SIGTERM 任务归零及新进程的 clusterId/会话清空。构建使用 Go 1.27.3；本地二进制已验证。也支持通过 `demo/Dockerfile` 与 `demo/docker-compose.yml` 一体部署，以非 root 用户运行相同 Go 服务；构建后执行 `python3 demo/scripts/smoke.py --compose` 验证容器。容器重启同样清空数据与会话。CI 工作流未提供，原生构建/启动脚本仍保留，Render Blueprint 已移除，原生平台服务需手动创建；配置步骤见[部署说明](../docs/deployment.md)，验证证据见[验收清单](../docs/acceptance.md)。
+从仓库根目录执行 `VITE_API_BASE_URL= make -C demo build`，覆盖前端 dotenv 中的旧 API base 以使用同源请求，输出无 CGO 的 `demo/build/demo` 与 `demo/build/web`，`make -C demo smoke` 验证页面、权限/KV、20 个真实 SSE、无多数派健康检查、SIGTERM 任务归零及新进程的 clusterId/会话清空。构建使用 Go 1.27.3；本地二进制已验证。也支持通过 `demo/Dockerfile` 与 `demo/docker-compose.yml` 一体部署，以非 root 用户运行相同 Go 服务；构建后执行 `python3 demo/scripts/smoke.py --compose` 验证容器。容器重启同样清空数据与会话。GitHub Actions 的 Backend 任务执行现有 race、vet、模块校验及启动脚本测试，Docker 任务执行容器冒烟；原生构建/启动脚本仍保留，Render Blueprint 已移除，原生平台服务需手动创建；配置步骤见[部署说明](../docs/deployment.md)，验证证据见[验收清单](../docs/acceptance.md)。
 
 生产使用 `bash demo/scripts/render-start.sh`（从仓库根目录）：它保留 PUBLIC_ORIGIN 的缺失、空值或显式配置，不使用 RENDER_EXTERNAL_URL 补值；非空 PUBLIC_ORIGIN 要求 HTTPS，始终强制 Secure Cookie，设置静态目录并 exec Go。脚本已做本地实际启动验证，未执行 Render 上线。普通本地 HTTP 使用 `make -C demo dev` 或显式设置 STATIC_DIR / ALLOW_INSECURE_HTTP 的二进制启动方式。
 

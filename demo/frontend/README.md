@@ -26,7 +26,7 @@ Lab 3/4 Raft 与 KV 可视化演示控制台的前端工程。已完成支持深
 
 沿用当前 **Node.js `20.19.2` 和 pnpm `12.16.1`**。先使用当前环境执行开发、构建与测试；只有实际运行出现 Node 兼容性错误时，再说明错误并提示更新，不仅凭依赖的 `engines` 声明要求提前升级。已验证结果与已知诊断限制见[验收清单](../docs/acceptance.md)。
 
-`packageManager` 已固定为 `pnpm@12.16.1`；本地与原生部署构建使用相同版本。CI 工作流已按用户要求取消。
+`packageManager` 已固定为 `pnpm@12.16.1`；本地、原生部署与 GitHub Actions 使用相同版本。CI 的 Frontend 任务使用 Node `20.19.2`，完成类型/生产构建、Chromium 组件测试、三种部署模式 E2E，以及原生打包冒烟；步骤见[CI 运维说明](../docs/deployment.md#github-actions-ci)。
 
 从仓库根目录执行：
 
@@ -137,7 +137,7 @@ src/
 
 也可从仓库根目录执行 `ADMIN_PASSWORD='choose-your-own-password' docker compose -f demo/docker-compose.yml up --build -d`，打开 `http://localhost:8080`。Docker 构建显式清空 `VITE_API_BASE_URL`，前端、API 和 SSE 由同一个非 root Go 进程提供，无需宿主机 Node/Go。真实 dotenv 不进入镜像，管理员密码通过容器运行环境传入；容器重启会清空数据与会话。
 
-原生构建/启动脚本仍保留，Render Blueprint 已移除，CI 工作流未提供。原生平台部署需手动创建服务并配置环境、静态路由；Docker 端口和 HTTPS 配置见[部署文档](../docs/deployment.md)。本地验收不代表当前线上服务配置。
+原生构建/启动脚本仍保留，Render Blueprint 已移除。Demo CI 自动验证前端、后端和 Docker；原生平台部署仍需手动创建服务并配置环境、静态路由。Docker 端口和 HTTPS 配置见[部署文档](../docs/deployment.md)。测试通过不代表当前线上服务配置。
 
 生产静态文件服务对非 API 页面路径回退到 `index.html`，保证直接访问或刷新 `/about` 等路由正常；未知 API 路径不能返回前端页面。
 
@@ -157,6 +157,8 @@ src/
 ```bash
 pnpm test:browser --run --browser.headless --reporter=json --outputFile=/tmp/raft-browser-results.json
 ```
+
+CI 固定使用该 JSON reporter，报告写入 runner 临时目录；文件存在时上传为 `demo-component-results` artifact，保留 7 天。组件测试退出码仍决定步骤是否失败。
 
 未自动升级 Node 或安装浏览器；如失败报告器持续阻塞常规诊断，再更新工具链并同步版本记录。
 

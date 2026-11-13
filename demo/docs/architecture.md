@@ -141,7 +141,9 @@ Go 进程从 `STATIC_DIR` 读取前端 index.html；设置目录但缺少首页�
 
 Docker 一体部署使用多阶段构建生成同源前端与无 CGO 后端，最终 Alpine 镜像以非 root 用户直接运行 Go。Compose 默认只向宿主机回环地址开放 `8080`、启用本机 HTTP Cookie，并提供退出后的重启策略；镜像默认 Secure Cookie，外部 HTTPS 由代理终止。健康检查仅访问 `/healthz`，SIGTERM 沿用请求/SSE/集群清理流程。容器内仍是单进程五个内存节点，不挂载数据卷、不扩容，容器或进程重启会清空数据和会话。
 
-CI 工作流未提供；历史 Blueprint schema 验收只对应当时的文件版本，不能用于当前已删除模板的仓库。原生脚本及本地容器验证不能证明实际线上配置。具体操作、冷启动/重启的数据丢失与回退语义见[部署文档](./deployment.md)，证据见[交付验收](./acceptance.md)。
+Demo CI 通过 GitHub Actions 的 Backend、Frontend、Docker 三个独立任务验证现有测试和构建入口。浏览器 E2E 在同一 runner 内串行运行，Docker 冒烟使用随机项目和端口，任务之间没有共享运行中的集群。CI 沿用内存状态和临时会话，不改变应用 API 或存储语义；分支保护及合并规则保持原样。
+
+历史 Blueprint schema 验收只对应当时的文件版本，不能用于当前已删除模板的仓库。原生、容器及 CI 测试不能证明实际线上配置。具体操作、冷启动/重启的数据丢失与回退语义见[部署文档](./deployment.md)，证据见[交付验收](./acceptance.md)。
 
 ## 前后端分离部署扩展
 
