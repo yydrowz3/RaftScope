@@ -12,6 +12,7 @@ import {
   TerminalSquare,
 } from "lucide-react";
 import { SessionMenu } from "@/features/auth/session-menu";
+import { StartupNotice } from "@/features/connection/status";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import {
@@ -161,6 +162,7 @@ export function Shell() {
             <SessionMenu />
           </div>
         </header>
+        <StartupNotice />
         <main>
           <Outlet />
         </main>

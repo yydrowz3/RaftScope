@@ -51,6 +51,7 @@ test("500-event limit, generation changes and obsolete frames", async () => {
       <ConnectionStatus />
     </AppProviders>,
   );
+  await expect.poll(() => MockEventSource.instances.length).toBe(1);
   await act(() => {
     stream().send("state", clusterState());
     for (let i = 1; i <= 550; i++) stream().send("event", clusterEvent(i));
@@ -73,7 +74,7 @@ test("StrictMode cleanup, reference counting and live updates preserve login dra
       </AppProviders>
     </StrictMode>,
   );
-  expect(MockEventSource.instances.filter((s) => !s.closed)).toHaveLength(1);
+  await expect.poll(() => MockEventSource.instances.filter((s) => !s.closed)).toHaveLength(1);
   const source = stream();
   const release = acquireEvents();
   release();

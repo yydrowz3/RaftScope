@@ -33,6 +33,7 @@ export function mockAPI(initial = guest) {
   let session = initial;
   const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const path = requestPath(input);
+    if (path === "/healthz") return json({ status: "ok" });
     if (path === "/api/auth/session") return json(session);
     if (path === "/api/auth/login") {
       if (JSON.parse(String(init?.body)).password !== "secret")

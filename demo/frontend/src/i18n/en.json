@@ -1,4 +1,6 @@
 {
+  "Waking up the server. The first connection may take about a minute.": "Waking up the server. The first connection may take about a minute.",
+  "The server did not respond within two minutes.": "The server did not respond within two minutes.",
   "Completed QPS": "Completed QPS",
   "Successful QPS": "Successful QPS",
   "Last {{seconds}} seconds": "Last {{seconds}} seconds",

@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { request } from "@/api/http";
+import { useStartup } from "@/features/connection/startup";
 import type { SessionResponse } from "@/types/api";
 
 export const sessionKey = ["admin-session"] as const;
@@ -11,5 +12,6 @@ export const sessionOptions = {
   retry: false,
 };
 export function useSession() {
-  return useQuery(sessionOptions);
+  const { phase } = useStartup();
+  return useQuery({ ...sessionOptions, enabled: phase === "ready" });
 }

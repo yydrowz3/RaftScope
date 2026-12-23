@@ -48,7 +48,9 @@ go run ./cmd/demo
 
 `VITE_API_BASE_URL` 可选：未设置、空字符串或纯空白时，HTTP 与 SSE 使用同源 `/api/...`；非空时，值必须为后端 http(s) origin，不包含 `/api`、其他路径、查询、片段或用户凭据，末尾 `/` 会移除。非法非空值阻止开发启动和构建。Vite 自动加载 `.env`、`.env.local` 和对应 mode 文件，进程环境变量优先；修改后重启开发服务，生产地址变更需要重新构建。
 
-fetch 使用 `credentials: "include"`，EventSource 使用 `withCredentials: true`，未配置后端地址时访问同源 `/api/...`，配置时访问 `${VITE_API_BASE_URL}/api/...`。后端 `PUBLIC_ORIGIN` 未设置或为空时允许任意前端来源；若配置则必须与前端实际 origin 一致，例如 `http://localhost:5173`。管理员登录权限不受来源开放模式影响。本地前后端统一使用 localhost，不混用 127.0.0.1。独立站点 HTTPS 部署在后端设置 `SESSION_SAME_SITE=none`，详见[分离部署](../docs/split-deployment.md)。密码只由后端 dotenv 加载，不写入前端变量；真实 `.env` 已被 Git 忽略。健康检查直接访问后端 `/healthz`。
+页面首次加载时先请求后端 `/healthz`，不携带凭据。等待 3 秒后显示唤醒提示，2 分钟后可手动重试。健康检查成功后才会查询会话和连接 SSE。分离部署请先更新后端，确保浏览器可以跨域读取健康检查结果，详见[冷启动与排查](../docs/split-deployment.md#render-冷启动与排查)。
+
+业务请求使用 `credentials: "include"`，EventSource 使用 `withCredentials: true`，未配置后端地址时访问同源 `/api/...`，配置时访问 `${VITE_API_BASE_URL}/api/...`。后端 `PUBLIC_ORIGIN` 未设置或为空时允许任意前端来源；若配置则必须与前端实际 origin 一致，例如 `http://localhost:5173`。管理员登录权限不受来源开放模式影响。本地前后端统一使用 localhost，不混用 127.0.0.1。独立站点 HTTPS 部署在后端设置 `SESSION_SAME_SITE=none`，详见[分离部署](../docs/split-deployment.md)。密码只由后端 dotenv 加载，不写入前端变量；真实 `.env` 已被 Git 忽略。
 
 只维护 `pnpm-lock.yaml`，不要混用 npm 或 Yarn 生成其他锁文件。新增依赖使用 `pnpm add`，开发依赖使用 `pnpm add -D`，并提交更新后的 manifest 和锁文件。
 
