@@ -1,4 +1,6 @@
 {
+  "Waking up the server. The first connection may take about a minute.": "サーバーを起動しています。初回の接続には1分ほどかかることがあります。",
+  "The server did not respond within two minutes.": "2分以内にサーバーから応答がありませんでした。",
   "Completed QPS": "完了 QPS",
   "Successful QPS": "成功 QPS",
   "Last {{seconds}} seconds": "直近 {{seconds}} 秒",

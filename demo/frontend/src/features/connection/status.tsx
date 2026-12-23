@@ -1,10 +1,38 @@
 import { useTranslation } from "react-i18next";
+import { LoaderCircle } from "lucide-react";
+import { useStartup } from "./startup";
 import { useCluster } from "@/stores/cluster";
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
+
+export function StartupNotice() {
+  const { t } = useTranslation();
+  const { phase, retry } = useStartup();
+  if (phase !== "waking" && phase !== "timeout") return null;
+  return (
+    <div
+      role={phase === "timeout" ? "alert" : "status"}
+      className="flex flex-wrap items-center gap-3 border-b bg-muted/50 px-4 py-3 text-sm lg:px-8"
+    >
+      {phase === "waking" ? (
+        <>
+          <LoaderCircle aria-hidden className="size-4 motion-safe:animate-spin" />
+          {t("Waking up the server. The first connection may take about a minute.")}
+        </>
+      ) : (
+        <>
+          {t("The server did not respond within two minutes.")}
+          <Button variant="outline" size="sm" onClick={retry}>
+            {t("Retry")}
+          </Button>
+        </>
+      )}
+    </div>
+  );
+}
 
 export function ConnectionStatus() {
   const { t } = useTranslation();

@@ -45,13 +45,17 @@ func TestCORS(t *testing.T) {
 			t.Fatal(w.Header())
 		}
 	}
-	for _, path := range []string{"/api/auth/session", "/api/kv", "/api/missing"} {
+	for _, path := range []string{"/healthz", "/api/auth/session", "/api/kv", "/api/missing"} {
 		w := request(s, "GET", path, "", nil, origin)
 		if w.Header().Get("Access-Control-Allow-Origin") != origin || w.Header().Get("Access-Control-Allow-Credentials") != "true" || !strings.Contains(strings.Join(w.Header().Values("Vary"), ","), "Origin") {
 			t.Fatal(path, w.Header())
 		}
 	}
 	for _, badOrigin := range []string{"", "null", "https://evil.test", origin + "/"} {
+		health := request(s, "GET", "/healthz", "", nil, badOrigin)
+		if health.Code != http.StatusOK || health.Header().Get("Access-Control-Allow-Origin") != "" {
+			t.Fatal(health.Code, health.Header())
+		}
 		w := request(s, "POST", "/api/auth/login", `{"password":"secret"}`, nil, badOrigin)
 		if w.Code != http.StatusUnauthorized || w.Header().Get("Access-Control-Allow-Origin") != "" {
 			t.Fatal(w.Code, w.Header())
@@ -92,7 +96,7 @@ func TestCORSAllowsAllOriginsWhenUnconfigured(t *testing.T) {
 				path   string
 				status int
 			}{
-				{"/api/auth/session", 200}, {"/api/kv", 401}, {"/api/missing", 404},
+				{"/healthz", 200}, {"/api/auth/session", 200}, {"/api/kv", 401}, {"/api/missing", 404},
 			} {
 				w := request(s, "GET", tc.path, "", nil, origin)
 				if w.Code != tc.status {

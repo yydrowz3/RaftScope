@@ -1,4 +1,6 @@
 {
+  "Waking up the server. The first connection may take about a minute.": "正在唤醒服务器，首次连接可能需要约一分钟。",
+  "The server did not respond within two minutes.": "等待两分钟后仍未连接到服务器。",
   "Completed QPS": "完成 QPS",
   "Successful QPS": "成功 QPS",
   "Last {{seconds}} seconds": "近 {{seconds}} 秒",

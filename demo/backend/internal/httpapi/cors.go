@@ -12,7 +12,8 @@ import (
 // mandatory for administrator requests in either mode.
 func (s *Server) cors(c *gin.Context) {
 	r := c.Request
-	if r.URL.Path != "/api" && !strings.HasPrefix(r.URL.Path, "/api/") {
+	healthRead := r.URL.Path == "/healthz" && (r.Method == http.MethodGet || r.Method == http.MethodHead)
+	if !healthRead && r.URL.Path != "/api" && !strings.HasPrefix(r.URL.Path, "/api/") {
 		c.Next()
 		return
 	}

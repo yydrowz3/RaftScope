@@ -3,7 +3,7 @@ import { I18nextProvider, useTranslation } from "react-i18next";
 import { useEffect, useState, type ReactNode } from "react";
 import { MutationCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ThemeProvider } from "./theme";
-import { acquireEvents } from "@/api/events";
+import { Startup, useServerStartup } from "@/features/connection/startup";
 import { ApiFailure } from "@/api/http";
 import { sessionKey } from "@/features/auth/session";
 import type { SessionResponse } from "@/types/api";
@@ -46,14 +46,14 @@ function DocumentLanguage() {
 
 export function AppProviders({ children }: { children: ReactNode }) {
   const [client] = useState(makeQueryClient);
-  useEffect(() => {
-    return acquireEvents();
-  }, []);
+  const startup = useServerStartup();
   return (
     <I18nextProvider i18n={i18n}>
       <DocumentLanguage />
       <ThemeProvider>
-        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+        <QueryClientProvider client={client}>
+          <Startup.Provider value={startup}>{children}</Startup.Provider>
+        </QueryClientProvider>
       </ThemeProvider>
     </I18nextProvider>
   );

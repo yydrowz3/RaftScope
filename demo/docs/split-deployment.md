@@ -69,6 +69,16 @@ VITE_API_BASE_URL=https://实际后端域名 bash demo/scripts/render-build.sh f
 
 域名变化时更新前端 VITE_API_BASE_URL；若已配置后端 PUBLIC_ORIGIN，也同步更新，重新构建前端并重启后端。前后端契约发生变化时协调发布。Go 一体部署仍受支持，此时删除或清空构建环境和 dotenv 中的 VITE_API_BASE_URL，前端使用同源 `/api/...`，无需绑定公开域名。
 
+## Render 冷启动与排查
+
+先发布后端，再发布前端。浏览器启动时向 `VITE_API_BASE_URL` 对应的后端发送不带凭据的 `GET /healthz`。跨域读取沿用 `PUBLIC_ORIGIN` 校验，旧版后端缺少该路径的 CORS 响应头。同源反向代理也要转发 `/healthz`，避免将它重写到首页。
+
+前端仅在收到成功响应且 JSON 中的 `status` 为 `ok` 后才查询会话和建立 SSE。首个集群快照通过 SSE 到达。等待 3 秒后显示唤醒提示，单次探测最多 10 秒，失败后依次等待 2、4、8、10 秒，此后每次等待 10 秒。总计 120 秒后停止并显示重试按钮。探测成功后停止轮询，管理操作不会自动重放。进程重建会重置集群数据与登录会话。
+
+对已使用 `demo/backend` 作为 Root Directory、直接构建并运行 `./app` 的服务，先保持现有命令，确认 Health Check Path 为 `/healthz`，记录提交和实例日志。按照 [Render 休眠规则](https://render.com/docs/free)，在 Free 实例停止接收入站流量至少 20 分钟后核实休眠事件。第一轮直接请求 `/healthz`，第二、三轮从前端打开控制台。每轮之间重新等待休眠，记录首次成功耗时、实例启动日志与页面恢复情况。提前访问健康检查会唤醒服务。
+
+若同一提交在唤醒时再次出现 `runner.sh: cd: .../demo/backend: No such file or directory`，并且没有运行到 `./app`，可将 Root Directory 清空，Build Command 改为 `cd demo/backend && go build -tags netgo -ldflags '-s -w' -o ../../app ./cmd/demo`，Start Command 保持 `./app`。重新部署后重复三轮验证。若仍失败，保存部署与实例日志并排查平台运行目录，再评估独立 API 容器。若服务已启动且健康检查成功，优先检查前端请求的目标域名、跨域响应头和事件流。
+
 ## 本地验证
 
 ```bash
